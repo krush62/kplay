@@ -1,4 +1,3 @@
-```
 #!/usr/bin/env python3
 from evdev import InputDevice, list_devices, ecodes
 import subprocess
@@ -71,4 +70,3 @@ for event in dev.read_loop():
                 subprocess.call(["switch_from_chrome.sh"])
 
             in_touch = False
-```

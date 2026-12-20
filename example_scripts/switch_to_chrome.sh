@@ -1,4 +1,3 @@
-```
 #!/bin/bash
 
 URL="$1"
@@ -23,4 +22,3 @@ sleep 4
 
 # Start Chromium in kiosk mode with the provided URL
 startx /usr/bin/chromium --no-sandbox --kiosk "$URL" --start-fullscreen --window-position=0,0 --window-size=1024,600 --noerrdialogs --disable-infobars --disable-session-crashed-bubble
-```

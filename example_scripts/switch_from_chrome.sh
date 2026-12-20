@@ -1,4 +1,3 @@
-```
 #!/bin/bash
 
 # Killing chromium and vlc + flutter-pi (just in case)
@@ -12,4 +11,3 @@ sleep 5
 
 # Starting application
 startup.sh
-```

@@ -1,4 +1,3 @@
-```
 #!/bin/bash
 
 echo "Starting Gesture watch..."
@@ -18,4 +17,3 @@ else
 fi
 
 exit 0
-```
