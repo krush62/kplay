@@ -34,15 +34,19 @@ About the tests:
 
 Code generation needs drift_dev 2.31 or newer with Flutter 3.50: the analyzer in older versions crashes on the SDK's dot-shorthand syntax, and `build_runner` then hangs without output.
 
-Release builds for the Pi are made on a Linux machine, because `flutter build linux` needs a Linux host. Day-to-day development happens on Windows. To build, either clone the repo on the Linux machine or copy `assets/`, `lib/`, `linux/`, `pubspec.yaml` and `pubspec.lock` over. The lock file pins the package versions, so the build uses the same ones as development. One-time setup: `flutter pub global activate flutterpi_tool`, with `~/.pub-cache/bin` on PATH.
+Release builds for the Pi are made on a Linux machine, because `flutter build linux` needs a Linux host. Day-to-day development happens on Windows. To build, either clone the repo on the Linux machine or copy `assets/`, `lib/`, `linux/`, `pubspec.yaml` and `pubspec.lock` over. The lock file pins the package versions, so the build uses the same ones as development. One-time setup: `flutter pub global activate flutterpi_tool 0.13.0`, with `~/.pub-cache/bin` on PATH.
+
+Pi builds use Flutter 3.47.x, not the 3.50 used for development. On 3.50, `flutter_tools` has path dependencies (`packages/flutter_tools_core`), and pub refuses them in an SDK package, so no `flutterpi_tool` version can be installed ([flutterpi_tool #103](https://github.com/ardera/flutterpi_tool/issues/103)); 0.13.0 needs 3.47 or newer. `pubspec.lock` needs Dart 3.13, which 3.47 is the first to have. So keep the code compatible with Flutter 3.47 until a `flutterpi_tool` release supports 3.50.
 
 ```bash
 flutter build linux
 flutterpi_tool build --arch=arm64 --cpu=pi4 --release
-scp -r build/flutter_assets/ <user>@<pi>:/home/<user>/kplay
+scp -r build/flutter-pi/pi4-64 <user>@<pi>:/home/<user>/kplay/flutter_assets   # after removing the old ~/kplay/flutter_assets
 ```
 
-On the Pi, `startup.sh` runs `flutter-pi --release ~/kplay/flutter_assets/`. GitHub releases ship as a `.tar.gz` that the README's install step extracts into `~/kplay`, so the archive must contain `flutter_assets/` at its top level. `.github/workflows/release.yml` builds that archive on a GitHub runner when a `v*` tag is pushed. The tag must match `version:` in `pubspec.yaml`, and the workflow pins the Flutter version, so update it there when the development machine moves to a new one. `pubspec.yaml` is bundled as an asset because the System page reads its version from it (`app_version.dart`); plugins like package_info_plus don't work under flutter-pi.
+`flutterpi_tool` 0.13.0 writes the bundle to `build/flutter-pi/pi4-64`, not `build/flutter_assets`. It contains `app.so`, the engine (`libflutter_engine.so`) and a newer `flutter-pi` binary. The Pi starts the bundle with its own `flutter-pi`, built at setup, because the bundled one needs GStreamer and Vulkan libraries the setup doesn't install.
+
+On the Pi, `startup.sh` runs `flutter-pi --release ~/kplay/flutter_assets/`. GitHub releases ship as a `.tar.gz` that the README's install step extracts into `~/kplay`, so the archive must contain `flutter_assets/` at its top level. `.github/workflows/release.yml` builds that archive on a GitHub runner when a `v*` tag is pushed. The tag must match `version:` in `pubspec.yaml`. The workflow pins Flutter 3.47.9 and `flutterpi_tool` 0.13.0 (see above). `pubspec.yaml` is bundled as an asset because the System page reads its version from it (`app_version.dart`); plugins like package_info_plus don't work under flutter-pi.
 
 ## Runtime dependencies (external processes)
 

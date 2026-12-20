@@ -33,11 +33,13 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libstdc++-12-dev libsqlite3-dev
 
-      # The Flutter version used for development; update it together with the development machine.
+      # Flutter 3.47.x, not the 3.50 used for development: flutterpi_tool can't be installed on 3.50
+      # (https://github.com/ardera/flutterpi_tool/issues/103), and 0.13.0 needs 3.47 or newer.
+      # pubspec.lock needs Dart 3.13, which 3.47 has. Move to 3.50 once a flutterpi_tool release supports it.
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
-          flutter-version: 3.50.0
+          flutter-version: 3.47.9
           cache: true
 
       - run: flutter pub get
@@ -50,12 +52,18 @@ jobs:
       - name: Build for flutter-pi
         run: |
           flutter build linux
-          flutter pub global activate flutterpi_tool
-          flutter pub global run flutterpi_tool build --arch=arm64 --cpu=pi4 --release
+          flutter pub global activate flutterpi_tool 0.13.0
+          # Through the installed command: "flutter pub global run" refuses packages that need the Flutter SDK.
+          "${PUB_CACHE:-$HOME/.pub-cache}/bin/flutterpi_tool" build --arch=arm64 --cpu=pi4 --release
 
-      # The archive must contain flutter_assets/ at its top level; the README extracts it into ~/kplay.
+      # flutterpi_tool writes the bundle to build/flutter-pi/pi4-64. The archive must contain it as flutter_assets/
+      # at its top level: the README extracts it into ~/kplay, and startup.sh runs ~/kplay/flutter_assets.
       - name: Package
-        run: tar -czf "kplay-$GITHUB_REF_NAME.tar.gz" -C build flutter_assets
+        run: |
+          test -f build/flutter-pi/pi4-64/app.so
+          mkdir -p dist
+          cp -a build/flutter-pi/pi4-64 dist/flutter_assets
+          tar -czf "kplay-$GITHUB_REF_NAME.tar.gz" -C dist flutter_assets
 
       - name: Attach the bundle to the release
         if: startsWith(github.ref, 'refs/tags/')

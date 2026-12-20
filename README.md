@@ -82,17 +82,19 @@ Raspberry Pi Imager
 ### Build on Linux Machine
 - Prepare for FlutterPi (one time only)
 - Install SDK: [Flutter Documentation](https://docs.flutter.dev/get-started/install/linux/desktop) to ~/flutter
+  - Use Flutter 3.47.x: on 3.50, flutterpi_tool can't be installed yet ([flutterpi_tool issue #103](https://github.com/ardera/flutterpi_tool/issues/103)). To switch: `cd ~/flutter`, `git fetch --tags`, `git checkout 3.47.9`
 - Export paths:
   - `export PATH="$PATH:~/.pub-cache/bin"`
   - `export PATH="$PATH:~/flutter/bin"` (if that's the flutter location)
-- Install/Activate flutterpi_tool: `flutter pub global activate flutterpi_tool`
+- Install/Activate flutterpi_tool: `flutter pub global activate flutterpi_tool 0.13.0`
 - Clone FlutterPi: `git clone --recursive https://github.com/krush62/kplay`
 - build application normally and for FlutterPi:
   - `cd kplay` (project folder)
   - `flutter build linux`
   - `flutterpi_tool build --arch=arm64 --cpu=pi4 --release`
 - copy bundle to target (Raspberry Pi):
-  - `scp -r build/flutter_assets/ [USER_NAME]@[RASPI_NAME]:/home/[USER_NAME]/kplay`
+  - flutterpi_tool writes the bundle to `build/flutter-pi/pi4-64`; on the Pi it goes to `~/kplay/flutter_assets`. Remove the old `~/kplay/flutter_assets` on the Pi first, then:
+  - `scp -r build/flutter-pi/pi4-64 [USER_NAME]@[RASPI_NAME]:/home/[USER_NAME]/kplay/flutter_assets`
   - *[Optional]* copy music data to target (from Windows/Linux)
   - `scp -r "/path/to/music/folder" [USER_NAME]@[RASPI_NAME]:/home/[USER_NAME]/Music` (or any other directory)
 

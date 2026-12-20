@@ -33,15 +33,26 @@ You need:
 If the workflow fails, use option B.
 
 ### Option B: Build on the Linux machine
-The build needs Flutter with Dart 3.13 or newer. Check this with `flutter --version`, and run `flutter upgrade` if it's older.
+The build needs Flutter 3.47.x. Older versions lack the Dart 3.13 that the project's `pubspec.lock` needs, and on Flutter 3.50 `flutterpi_tool` can't be installed yet ([flutterpi_tool issue #103](https://github.com/ardera/flutterpi_tool/issues/103)), so don't run `flutter upgrade`. Check the version with `flutter --version`. If it isn't 3.47.x, switch to 3.47.9 (`~/flutter` is where the README installs Flutter):
+```bash
+cd ~/flutter
+git fetch --tags
+git checkout 3.47.9
+flutter --version
+flutter pub global activate flutterpi_tool 0.13.0
+```
+Then build:
 ```bash
 cd kplay                 # the project folder, updated with git pull or copied from the development machine
 flutter pub get
 flutter build linux
 flutterpi_tool build --arch=arm64 --cpu=pi4 --release
-tar -czf kplay-update.tar.gz -C build flutter_assets
+mkdir -p dist
+rm -rf dist/flutter_assets
+cp -a build/flutter-pi/pi4-64 dist/flutter_assets
+tar -czf kplay-update.tar.gz -C dist flutter_assets
 ```
-The archive must contain `flutter_assets/` at its top level. `tar -tzf kplay-update.tar.gz | head -3` shows it.
+`flutterpi_tool` writes the bundle to `build/flutter-pi/pi4-64`, and the archive must contain it as `flutter_assets/` at its top level. `tar -tzf kplay-update.tar.gz | head -3` shows it.
 
 ## 2. Prepare the USB stick (on the PC)
 
@@ -153,6 +164,17 @@ sudo apt purge chromium xorg xterm python3-evdev
 sudo apt autoremove --purge
 ```
 `apt` lists the packages it will remove and asks before it does. Read the list before you answer.
+
+## If kplay doesn't start
+
+The new version comes with a newer Flutter engine, which the Pi's own `flutter-pi` program runs, as it ran the old one. If the command prompt shows an error after the restart instead of kplay, the Pi's `flutter-pi` may be too old for the new engine.
+
+The archive also contains a newer `flutter-pi`, but it needs GStreamer and Vulkan libraries that the original setup didn't install. Check whether the Pi has them:
+```bash
+ldd ~/kplay/flutter_assets/flutter-pi | grep "not found"
+```
+- If this prints nothing, try the newer `flutter-pi`: `~/kplay/flutter_assets/flutter-pi --release ~/kplay/flutter_assets/`. If kplay starts, keep using it: run `nano ~/bin/startup.sh` and, on the line that starts kplay, change `|| flutter-pi --release` to `|| ~/kplay/flutter_assets/flutter-pi --release`.
+- If it lists missing libraries, they can't be installed without network. Roll back as described below.
 
 ## Rolling back
 
