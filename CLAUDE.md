@@ -4,7 +4,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-kplay is a Flutter jukebox UI for a Raspberry Pi 4 with a 1024x600 DSI touchscreen, run on the device through [flutter-pi](https://github.com/ardera/flutter-pi). Development also happens on Windows and Linux desktop (`windows/` and `linux/` runners). The `web/` folder is untracked scaffolding. The app depends on `dart:io` and spawning processes, so it cannot run as a web build.
+kplay is a Flutter jukebox UI for a Raspberry Pi 4B, run on the device through [flutter-pi](https://github.com/ardera/flutter-pi). Development also happens on Windows and Linux desktop (`windows/` and `linux/` runners). The `web/` folder is untracked scaffolding. The app depends on `dart:io` and spawning processes, so it cannot run as a web build.
+
+Target hardware and OS:
+
+- Raspberry Pi OS Lite (64-bit) with no desktop. flutter-pi draws directly to the display, and X is started only to show Chromium.
+- A Waveshare DSI LCD (C) touchscreen at 1024x600. `gesture_detect.py` and `switch_to_chrome.sh` assume that resolution.
+- A HiFiBerry Digi2 Pro GPIO hat is the only audio output. Onboard and HDMI audio are disabled in `config.txt`, so VLC uses the HiFiBerry by default.
+- Setup steps are in the README.
 
 ## Commands
 
@@ -18,13 +25,15 @@ flutter test                         # single test: flutter test test/widget_tes
 
 `test/widget_test.dart` is still the default Flutter counter template, so it fails against the real app. There are no meaningful tests yet.
 
-Release build for the Pi (one-time setup: `flutter pub global activate flutterpi_tool`):
+Release builds for the Pi are made on a Linux machine, because `flutter build linux` needs a Linux host. Day-to-day development happens on Windows. To build, either clone the repo on the Linux machine or copy `assets/`, `lib/`, `linux/` and `pubspec.yaml` over. One-time setup: `flutter pub global activate flutterpi_tool`, with `~/.pub-cache/bin` on PATH.
 
 ```bash
 flutter build linux
 flutterpi_tool build --arch=arm64 --cpu=pi4 --release
 scp -r build/flutter_assets/ <user>@<pi>:/home/<user>/kplay
 ```
+
+On the Pi, `startup.sh` runs `flutter-pi --release ~/kplay/flutter_assets/`. GitHub releases ship as a `.tar.gz` that the README's install step extracts into `~/kplay`, so the archive must contain `flutter_assets/` at its top level.
 
 ## Runtime dependencies (external processes)
 
@@ -40,9 +49,25 @@ The app shells out to these programs. They must be on PATH, or at the hardcoded 
 
 **Audio backend (`lib/utils/audio_player_state.dart`).** `AudioPlayerState` is an all-static singleton. On startup it launches VLC as a detached process with its HTTP interface (`-I http`) and a random password, generated per run and shown on the System page. It then polls `http://localhost:8080/requests/status.json` with curl every 500 ms. Each poll result is parsed into `AudioBackendState`, which updates static `ValueNotifier`s that the UI listens to. Every command (play, pause, next, seek, enqueue, delete) is a curl call that passes a `command=` query parameter. To load a playlist, the app writes an `.m3u8` file to the app cache directory and enqueues it. It then reads `playlist.json` and maps VLC's leaf playlist IDs to DB tracks by position. That mapping (`PlaylistEntry.playlistId`) is how `selectTrack` and `removeTrackFromPlaylist` address individual tracks.
 
+Details of VLC's HTTP API that matter when changing this code:
+
+- `pl_random`, `pl_repeat` and `pl_loop` flip the current setting instead of setting it, so calling one twice undoes it. `status.json` reports the current `random`, `repeat` and `loop` flags; read them before sending a toggle.
+- `seek&val=` takes absolute seconds (`60`), a relative offset (`%2B10` or `-5`, since `+` must be URL-encoded) or a percentage (`50%25`).
+- `volume` ranges from 0 to 512.
+- `in_enqueue` adds media to the playlist and `in_play` plays it immediately. Media must be a URL-encoded `file:///` URL.
+
 **Database (`lib/utils/database.dart`, Drift/SQLite).** The tables are base folders, tracks, playlists and a playlist-tracks join table. A special playlist titled `"all"` is created by `databaseCheck()`, and every track belongs to it. `getAllTracks()` and `getFavoriteTracks()` query through that playlist. Favorites are an `isFavorite` column on tracks, not a separate playlist. `MutableTrack` is the app-side copy of a `TableTrack`; only `isFavorite` can change. `schemaVersion` is 1 and there are no migration steps, so a schema change breaks existing on-device DBs unless you add a migration (the DB file is currently named `kplay_db4`). `docs/db_structure.txt` is outdated and does not match the Drift tables.
 
 **Library scan (`lib/utils/file_helper.dart`).** The Settings page triggers `getAllMetaData()`. It walks each base folder for the enabled extensions (.m4a/.mp3/.ogg/.opus/.flac) and reads tags with exiftool. When tags are missing, it parses the filename (`Artist - Title (Album)`) or uses the parent folder name. `insertTracks()` then syncs the DB: it deletes tracks whose paths disappeared, inserts new ones (adding them to `"all"`), and updates existing ones by path. Cover art is not stored in the DB; it is read on demand with `exiftool -b -Picture/-coverart`.
+
+ExifTool tag names differ by format, which is why `file_helper.dart` keeps a separate field list for each extension:
+
+- **Year:** mp3 `Year`, m4a `ContentCreateDate`, ogg/opus/flac `Date`.
+- **Album artist:** mp3 `Band`, other formats `AlbumArtist`.
+- **Cover art:** m4a `CoverArt`, other formats `Picture`.
+- **Duration:** only mp3 and m4a have a `Duration` tag, so ogg/opus/flac durations always come from the ffprobe fallback.
+
+The README's tool table says FFmpeg is for album art, but in the code FFmpeg only provides ffprobe for durations; exiftool supplies the cover art.
 
 **UI state flow (`lib/main.dart`).** A global `late AppDatabase appdb` is set in `main()`. `_KPlayState` owns the shared `ValueNotifier`s: all and favorite track lists, playlist type, current track and cover image. It passes them down to the four pages (Player, Browser/Playlist, Settings, System) chosen through a bottom `NavigationBar`. Changing the track lists or the playlist type calls `_populatePlayerPlaylist`. That method waits up to 3 minutes for VLC to come up, then pushes the list to VLC, turns on shuffle, and advances and pauses. The current track is derived from VLC's `currentplid` through the poll loop, not set directly by the UI.
 

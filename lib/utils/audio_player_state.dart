@@ -148,7 +148,7 @@ class AudioPlayerState
 
   static Future<void> _getVlcState() async
   {
-    final ProcessResult curlResult = await Process.run(_curlCommand, <String>["--connect-timeout", "$curlTimeout", "-u", ":$password", "http://localhost:8080/requests/status.json"]);
+    final ProcessResult curlResult = await Process.run(_curlCommand, <String>["--connect-timeout", "$curlTimeout", "-u", ":${password.value}", "http://localhost:8080/requests/status.json"]);
     if (curlResult.exitCode == 0)
     {
       audioBackendState.value = AudioBackendState.fromJson(curlResult.stdout.toString(), playlist.value);
@@ -167,8 +167,8 @@ class AudioPlayerState
   {
     try
     {
-      stdout.writeln("PASSWORD: $password");
-      vlcProcess = await Process.start(_vlcCommand, <String>["-I", "http", "--http-password=$password"], mode: ProcessStartMode.detached);
+      stdout.writeln("PASSWORD: ${password.value}");
+      vlcProcess = await Process.start(_vlcCommand, <String>["-I", "http", "--http-password=${password.value}"], mode: ProcessStartMode.detached);
       return true;
     }
     catch(_)
@@ -200,7 +200,7 @@ class AudioPlayerState
     final File file = File(fileName);
     await file.writeAsString(m3uBuffer.toString());
     final String escapedM3uPath = Uri.encodeFull(fileName.replaceAll("\\", "/"));
-    await Process.run(_curlCommand, <String>["-u", ":$password", "http://localhost:8080/requests/status.json?command=in_enqueue&input=file:///$escapedM3uPath"]);
+    await Process.run(_curlCommand, <String>["-u", ":${password.value}", "http://localhost:8080/requests/status.json?command=in_enqueue&input=file:///$escapedM3uPath"]);
     const int waitTimeSeconds = 3;
     stdout.writeln("Waiting for VLC for $waitTimeSeconds seconds");
     await Future<void>.delayed(const Duration(seconds: waitTimeSeconds));
@@ -209,7 +209,7 @@ class AudioPlayerState
 
     for (int i = 0; i < 10; i++)
     {
-      final ProcessResult playlistResult = await Process.run(_curlCommand, <String>["-u", ":$password", "http://localhost:8080/requests/playlist.json"]);
+      final ProcessResult playlistResult = await Process.run(_curlCommand, <String>["-u", ":${password.value}", "http://localhost:8080/requests/playlist.json"]);
       if (playlistResult.exitCode == 0)
       {
         final String jsonString = playlistResult.stdout.toString();
@@ -259,32 +259,32 @@ class AudioPlayerState
 
   static Future<bool> play() async
   {
-    final ProcessResult result = await Process.run(_curlCommand, <String>["-u", ":$password", "http://localhost:8080/requests/status.json?command=pl_play"]);
+    final ProcessResult result = await Process.run(_curlCommand, <String>["-u", ":${password.value}", "http://localhost:8080/requests/status.json?command=pl_play"]);
     return (result.exitCode == 0);
   }
 
   static Future<bool> pause() async
   {
-    final ProcessResult result = await Process.run(_curlCommand, <String>["-u", ":$password", "http://localhost:8080/requests/status.json?command=pl_pause"]);
+    final ProcessResult result = await Process.run(_curlCommand, <String>["-u", ":${password.value}", "http://localhost:8080/requests/status.json?command=pl_pause"]);
     return (result.exitCode == 0);
   }
 
   static Future<bool> next() async
   {
-    final ProcessResult result = await Process.run(_curlCommand, <String>["-u", ":$password", "http://localhost:8080/requests/status.json?command=pl_next"]);
+    final ProcessResult result = await Process.run(_curlCommand, <String>["-u", ":${password.value}", "http://localhost:8080/requests/status.json?command=pl_next"]);
     return (result.exitCode == 0);
   }
 
   static Future<bool> previous() async
   {
-    final ProcessResult result = await Process.run(_curlCommand, <String>["-u", ":$password", "http://localhost:8080/requests/status.json?command=pl_previous"]);
+    final ProcessResult result = await Process.run(_curlCommand, <String>["-u", ":${password.value}", "http://localhost:8080/requests/status.json?command=pl_previous"]);
     return (result.exitCode == 0);
   }
 
   static Future<bool> seek(final double position) async
   {
     final int secondPosition = (position.clamp(0.0, 1.0) * audioBackendState.value.duration.toDouble()).toInt();
-    final ProcessResult result = await Process.run(_curlCommand, <String>["-u", ":$password", "http://localhost:8080/requests/status.json?command=seek&val=$secondPosition"]);
+    final ProcessResult result = await Process.run(_curlCommand, <String>["-u", ":${password.value}", "http://localhost:8080/requests/status.json?command=seek&val=$secondPosition"]);
     return (result.exitCode == 0);
   }
 
@@ -293,7 +293,7 @@ class AudioPlayerState
     final String? playlistId = playlist.value.where((final PlaylistEntry entry) => entry.dbTrack.id == track.id).singleOrNull?.playlistId;
     if (playlistId != null)
     {
-      final ProcessResult result = await Process.run(_curlCommand, <String>["-u", ":$password", "http://localhost:8080/requests/status.json?command=pl_play&id=$playlistId"]);
+      final ProcessResult result = await Process.run(_curlCommand, <String>["-u", ":${password.value}", "http://localhost:8080/requests/status.json?command=pl_play&id=$playlistId"]);
       return (result.exitCode == 0);
     }
     return false;
@@ -304,7 +304,7 @@ class AudioPlayerState
     final String? playlistId = playlist.value.where((final PlaylistEntry entry) => entry.dbTrack.id == track.id).singleOrNull?.playlistId;
     if (playlistId != null)
     {
-      final ProcessResult result = await Process.run(_curlCommand, <String>["-u", ":$password", "http://localhost:8080/requests/status.json?command=pl_delete&id=$playlistId"]);
+      final ProcessResult result = await Process.run(_curlCommand, <String>["-u", ":${password.value}", "http://localhost:8080/requests/status.json?command=pl_delete&id=$playlistId"]);
       return (result.exitCode == 0);
     }
     return false;
@@ -312,14 +312,43 @@ class AudioPlayerState
 
   static Future<bool> clearPlaylist() async
   {
-    final ProcessResult result = await Process.run(_curlCommand, <String>["-u", ":$password", "http://localhost:8080/requests/status.json?command=pl_empty"]);
+    final ProcessResult result = await Process.run(_curlCommand, <String>["-u", ":${password.value}", "http://localhost:8080/requests/status.json?command=pl_empty"]);
     return (result.exitCode == 0);
   }
 
+  // pl_random toggles VLC's random mode, so only send it when the current state differs.
   static Future<bool> shuffle(final bool enabled) async
   {
-    final String command = enabled ? "pl_random" : "pl_repeat";
-    final ProcessResult result = await Process.run(_curlCommand, <String>["-u", ":$password", "http://localhost:8080/requests/status.json?command=$command"]);
+    final ProcessResult statusResult = await Process.run(_curlCommand, <String>["-u", ":${password.value}", "http://localhost:8080/requests/status.json"]);
+    if (statusResult.exitCode != 0)
+    {
+      return false;
+    }
+
+    final bool isRandom;
+    try
+    {
+      final dynamic decoded = json.decode(statusResult.stdout.toString());
+      if (decoded is Map<String, dynamic> && decoded["random"] is bool)
+      {
+        isRandom = decoded["random"] as bool;
+      }
+      else
+      {
+        return false;
+      }
+    }
+    on FormatException
+    {
+      return false;
+    }
+
+    if (isRandom == enabled)
+    {
+      return true;
+    }
+
+    final ProcessResult result = await Process.run(_curlCommand, <String>["-u", ":${password.value}", "http://localhost:8080/requests/status.json?command=pl_random"]);
     return (result.exitCode == 0);
   }
 
