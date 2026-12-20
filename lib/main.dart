@@ -301,7 +301,8 @@ class _KPlayState extends State<KPlay>
         Overlay.of(context).insert(_playlistLoadOverlay);
       }
       final DateTime targetTime = DateTime.now().add(_waitTimeForAudioPlayer);
-      while (DateTime.now().isBefore(targetTime) && (!AudioPlayerState.initialized || AudioPlayerState.playbackState.value == PlaybackState.disconnected))
+      // Wait for a slow VLC start-up, but not when VLC could not be started at all.
+      while (DateTime.now().isBefore(targetTime) && !AudioPlayerState.startFailed && (!AudioPlayerState.initialized || AudioPlayerState.playbackState.value == PlaybackState.disconnected))
       {
         await Future<void>.delayed(const Duration(milliseconds: 250));
       }
@@ -312,6 +313,10 @@ class _KPlayState extends State<KPlay>
         await AudioPlayerState.shuffle(true);
         await AudioPlayerState.next();
         await AudioPlayerState.pause();
+      }
+      else if (AudioPlayerState.startFailed)
+      {
+        showSnackbarMessage(message: "Audio player backend (VLC) could not be started!", seconds: 5);
       }
       else
       {

@@ -47,7 +47,12 @@ The app shells out to these programs. They must be on PATH, or at the hardcoded 
 
 ## Architecture
 
-**Audio backend (`lib/utils/audio_player_state.dart`).** `AudioPlayerState` is an all-static singleton. On startup it launches VLC as a detached process with its HTTP interface (`-I http`) and a random password, generated per run and shown on the System page. It then polls `http://localhost:8080/requests/status.json` with curl every 500 ms. Each poll result is parsed into `AudioBackendState`, which updates static `ValueNotifier`s that the UI listens to. Every command (play, pause, next, seek, enqueue, delete) is a curl call that passes a `command=` query parameter. To load a playlist, the app writes an `.m3u8` file to the app cache directory and enqueues it. It then reads `playlist.json` and maps VLC's leaf playlist IDs to DB tracks by position. That mapping (`PlaylistEntry.playlistId`) is how `selectTrack` and `removeTrackFromPlaylist` address individual tracks.
+**Audio backend (`lib/utils/audio_player_state.dart`).** `AudioPlayerState` is an all-static singleton. On startup it launches VLC as a detached process with its HTTP interface (`-I http`) and a random password, generated per run and shown on the System page. It then polls `http://localhost:8080/requests/status.json` with curl every 500 ms. Each poll result is parsed into `AudioBackendState`, which updates static `ValueNotifier`s that the UI listens to. Every command (play, pause, next, seek, enqueue, delete) is a curl call that passes a `command=` query parameter.
+
+- All requests go through `_vlcRequest` and `_sendCommand`. These run curl with `--fail`, so an HTTP error from VLC (such as 401) counts as a failure, and with connect and max-time limits. Don't call curl directly.
+- A poll is skipped while the previous one is still running.
+- After 3 failed polls in a row, the state resets to `disconnected`.
+- If VLC can't be started at all, `startFailed` is set, and `main.dart` skips its 3-minute wait for VLC. To load a playlist, the app writes an `.m3u8` file to the app cache directory and enqueues it. It then reads `playlist.json` and maps VLC's leaf playlist IDs to DB tracks by position. That mapping (`PlaylistEntry.playlistId`) is how `selectTrack` and `removeTrackFromPlaylist` address individual tracks.
 
 Details of VLC's HTTP API that matter when changing this code:
 

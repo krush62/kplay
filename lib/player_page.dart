@@ -31,6 +31,7 @@ class _PlayerPageState extends State<PlayerPage>
   static const double padding = 8;
   late OverlayEntry _alertOverlay;
   bool _deleteInProgress = false;
+  final ValueNotifier<double?> _dragPosition = ValueNotifier<double?>(null);
 
   @override
   void initState()
@@ -473,10 +474,21 @@ class _PlayerPageState extends State<PlayerPage>
           ValueListenableBuilder<double>(
               valueListenable: AudioPlayerState.audioPositionFactor,
               builder: (final BuildContext context, final double position, final Widget? child) {
-                return Slider(
-                  value: position,
-                  onChanged: (final double value) {
-                    AudioPlayerState.seek(value);
+                return ValueListenableBuilder<double?>(
+                  valueListenable: _dragPosition,
+                  builder: (final BuildContext context, final double? dragPosition, final Widget? child) {
+                    // While dragging, the slider follows the finger; VLC only seeks once on release.
+                    return Slider(
+                      value: (dragPosition ?? position).clamp(0.0, 1.0),
+                      onChanged: (final double value) {
+                        _dragPosition.value = value;
+                      },
+                      onChangeEnd: (final double value) {
+                        AudioPlayerState.seek(value).whenComplete(() {
+                          _dragPosition.value = null;
+                        });
+                      },
+                    );
                   },
                 );
               },

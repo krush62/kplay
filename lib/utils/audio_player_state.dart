@@ -125,14 +125,21 @@ class AudioPlayerState
   static final ValueNotifier<List<PlaylistEntry>> playlist = ValueNotifier<List<PlaylistEntry>>(<PlaylistEntry>[]);
   static final String _curlCommand = Platform.isWindows ? "curl.exe" : "curl";
   static final String _vlcCommand = Platform.isWindows ? "C:\\Program Files\\VideoLAN\\VLC\\vlc.exe" : "vlc";
+  static const double pollMaxTime = 2.0;
+  static const double commandMaxTime = 30.0;
+  static const int failedPollsUntilDisconnected = 3;
   static bool initialized = false;
+  static bool startFailed = false;
   static Process? vlcProcess;
+  static bool _pollInProgress = false;
+  static int _failedPolls = 0;
 
   AudioPlayerState._();
 
   static void init()
   {
     _startVLC().then((final bool result) {
+      startFailed = !result;
       initialized = true;
       if (result)
       {
@@ -143,14 +150,36 @@ class AudioPlayerState
 
   static void _queryTimeout(final Timer timer)
   {
-    _getVlcState();
+    // Skip a tick while the previous request is still running, so slow answers can't pile up curl processes.
+    if (!_pollInProgress)
+    {
+      _pollInProgress = true;
+      _getVlcState().whenComplete(() => _pollInProgress = false);
+    }
+  }
+
+  // Runs curl against VLC's HTTP interface. --fail makes HTTP errors (e.g. 401) return a non-zero exit code.
+  static Future<ProcessResult> _vlcRequest({required final String request, final double connectTimeout = curlTimeout, final double maxTime = commandMaxTime})
+  {
+    return Process.run(_curlCommand, <String>["--fail", "--connect-timeout", "$connectTimeout", "--max-time", "$maxTime", "-u", ":${password.value}", "http://localhost:8080/requests/$request"]);
+  }
+
+  static Future<bool> _sendCommand({required final String command}) async
+  {
+    final ProcessResult result = await _vlcRequest(request: "status.json?command=$command");
+    return (result.exitCode == 0);
   }
 
   static Future<void> _getVlcState() async
   {
-    final ProcessResult curlResult = await Process.run(_curlCommand, <String>["--connect-timeout", "$curlTimeout", "-u", ":${password.value}", "http://localhost:8080/requests/status.json"]);
+    final ProcessResult curlResult = await _vlcRequest(request: "status.json", maxTime: pollMaxTime);
     if (curlResult.exitCode == 0)
     {
+      if (_failedPolls >= failedPollsUntilDisconnected)
+      {
+        stdout.writeln("VLC is reachable again");
+      }
+      _failedPolls = 0;
       audioBackendState.value = AudioBackendState.fromJson(curlResult.stdout.toString(), playlist.value);
       playbackState.value = audioBackendState.value.playbackState;
       audioPositionFactor.value = audioBackendState.value.positionFactor;
@@ -158,7 +187,16 @@ class AudioPlayerState
     }
     else
     {
-      stdout.writeln("Could not retrieve VLC state!");
+      _failedPolls++;
+      // A single slow answer is tolerated; after several failed polls in a row VLC is treated as gone.
+      if (_failedPolls == failedPollsUntilDisconnected)
+      {
+        stdout.writeln("Could not retrieve VLC state (curl exit code ${curlResult.exitCode}), marking as disconnected");
+        audioBackendState.value = AudioBackendState.empty();
+        playbackState.value = PlaybackState.disconnected;
+        audioPositionFactor.value = 0.0;
+        duration.value = 0;
+      }
     }
   }
 
@@ -201,7 +239,7 @@ class AudioPlayerState
     await file.writeAsString(m3uBuffer.toString());
     // VLC URL-decodes query values once (without turning '+' into spaces), so encode the whole URI as a component.
     final String m3uInput = Uri.encodeComponent(Uri.file(fileName).toString());
-    await Process.run(_curlCommand, <String>["-u", ":${password.value}", "http://localhost:8080/requests/status.json?command=in_enqueue&input=$m3uInput"]);
+    await _sendCommand(command: "in_enqueue&input=$m3uInput");
     const int waitTimeSeconds = 3;
     stdout.writeln("Waiting for VLC for $waitTimeSeconds seconds");
     await Future<void>.delayed(const Duration(seconds: waitTimeSeconds));
@@ -210,7 +248,7 @@ class AudioPlayerState
 
     for (int i = 0; i < 10; i++)
     {
-      final ProcessResult playlistResult = await Process.run(_curlCommand, <String>["-u", ":${password.value}", "http://localhost:8080/requests/playlist.json"]);
+      final ProcessResult playlistResult = await _vlcRequest(request: "playlist.json");
       Map<String, dynamic>? data;
       if (playlistResult.exitCode == 0)
       {
@@ -274,33 +312,35 @@ class AudioPlayerState
 
   static Future<bool> play() async
   {
-    final ProcessResult result = await Process.run(_curlCommand, <String>["-u", ":${password.value}", "http://localhost:8080/requests/status.json?command=pl_play"]);
-    return (result.exitCode == 0);
+    return _sendCommand(command: "pl_play");
   }
 
   static Future<bool> pause() async
   {
-    final ProcessResult result = await Process.run(_curlCommand, <String>["-u", ":${password.value}", "http://localhost:8080/requests/status.json?command=pl_pause"]);
-    return (result.exitCode == 0);
+    return _sendCommand(command: "pl_pause");
   }
 
   static Future<bool> next() async
   {
-    final ProcessResult result = await Process.run(_curlCommand, <String>["-u", ":${password.value}", "http://localhost:8080/requests/status.json?command=pl_next"]);
-    return (result.exitCode == 0);
+    return _sendCommand(command: "pl_next");
   }
 
   static Future<bool> previous() async
   {
-    final ProcessResult result = await Process.run(_curlCommand, <String>["-u", ":${password.value}", "http://localhost:8080/requests/status.json?command=pl_previous"]);
-    return (result.exitCode == 0);
+    return _sendCommand(command: "pl_previous");
   }
 
   static Future<bool> seek(final double position) async
   {
-    final int secondPosition = (position.clamp(0.0, 1.0) * audioBackendState.value.duration.toDouble()).toInt();
-    final ProcessResult result = await Process.run(_curlCommand, <String>["-u", ":${password.value}", "http://localhost:8080/requests/status.json?command=seek&val=$secondPosition"]);
-    return (result.exitCode == 0);
+    final double clampedPosition = position.clamp(0.0, 1.0);
+    final int secondPosition = (clampedPosition * audioBackendState.value.duration.toDouble()).toInt();
+    final bool success = await _sendCommand(command: "seek&val=$secondPosition");
+    if (success)
+    {
+      // Show the new position right away instead of jumping back until the next poll.
+      audioPositionFactor.value = clampedPosition;
+    }
+    return success;
   }
 
   static Future<bool> selectTrack(final MutableTrack track) async
@@ -308,8 +348,7 @@ class AudioPlayerState
     final String? playlistId = playlist.value.where((final PlaylistEntry entry) => entry.dbTrack.id == track.id).singleOrNull?.playlistId;
     if (playlistId != null)
     {
-      final ProcessResult result = await Process.run(_curlCommand, <String>["-u", ":${password.value}", "http://localhost:8080/requests/status.json?command=pl_play&id=$playlistId"]);
-      return (result.exitCode == 0);
+      return _sendCommand(command: "pl_play&id=$playlistId");
     }
     return false;
   }
@@ -319,22 +358,20 @@ class AudioPlayerState
     final String? playlistId = playlist.value.where((final PlaylistEntry entry) => entry.dbTrack.id == track.id).singleOrNull?.playlistId;
     if (playlistId != null)
     {
-      final ProcessResult result = await Process.run(_curlCommand, <String>["-u", ":${password.value}", "http://localhost:8080/requests/status.json?command=pl_delete&id=$playlistId"]);
-      return (result.exitCode == 0);
+      return _sendCommand(command: "pl_delete&id=$playlistId");
     }
     return false;
   }
 
   static Future<bool> clearPlaylist() async
   {
-    final ProcessResult result = await Process.run(_curlCommand, <String>["-u", ":${password.value}", "http://localhost:8080/requests/status.json?command=pl_empty"]);
-    return (result.exitCode == 0);
+    return _sendCommand(command: "pl_empty");
   }
 
   // pl_random toggles VLC's random mode, so only send it when the current state differs.
   static Future<bool> shuffle(final bool enabled) async
   {
-    final ProcessResult statusResult = await Process.run(_curlCommand, <String>["-u", ":${password.value}", "http://localhost:8080/requests/status.json"]);
+    final ProcessResult statusResult = await _vlcRequest(request: "status.json");
     if (statusResult.exitCode != 0)
     {
       return false;
@@ -363,8 +400,7 @@ class AudioPlayerState
       return true;
     }
 
-    final ProcessResult result = await Process.run(_curlCommand, <String>["-u", ":${password.value}", "http://localhost:8080/requests/status.json?command=pl_random"]);
-    return (result.exitCode == 0);
+    return _sendCommand(command: "pl_random");
   }
 
   static Future<void> killVlc() async
