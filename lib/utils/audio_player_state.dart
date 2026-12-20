@@ -232,6 +232,7 @@ class AudioPlayerState
     if (!await supportDir.exists()) {
       await supportDir.create(recursive: true);
     }
+    await _deleteOldPlaylistFiles(supportDir);
 
     final String fileName = p.join(supportDir.path, m3u8Name);
 
@@ -293,6 +294,26 @@ class AudioPlayerState
       await Future<void>.delayed(const Duration(milliseconds: 500));
     }
     stdout.writeln("Setting playlist finished!");
+  }
+
+  // Each playlist load writes a new playlist_<timestamp>.m3u8; VLC's playlist was just cleared, so the old ones are no longer needed.
+  static Future<void> _deleteOldPlaylistFiles(final Directory dir) async
+  {
+    await for (final FileSystemEntity entity in dir.list())
+    {
+      final String name = p.basename(entity.path);
+      if (entity is File && name.startsWith("playlist_") && name.endsWith(".m3u8"))
+      {
+        try
+        {
+          await entity.delete();
+        }
+        on FileSystemException
+        {
+          stdout.writeln("Could not delete old playlist file ${entity.path}");
+        }
+      }
+    }
   }
 
   static void _collectLeafIds(final Map<String, dynamic> node, final List<String> leafIds) {

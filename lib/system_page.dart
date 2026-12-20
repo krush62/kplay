@@ -7,7 +7,9 @@ import 'package:kplay/utils/audio_player_state.dart';
 import 'package:kplay/utils/database.dart';
 
 class SystemPage extends StatefulWidget {
-  const SystemPage({super.key});
+  const SystemPage({super.key, required this.allPlaylistTracks});
+
+  final ValueNotifier<List<MutableTrack>> allPlaylistTracks;
 
   @override
   State<SystemPage> createState() => _SystemPageState();
@@ -23,14 +25,12 @@ class _SystemPageState extends State<SystemPage>
   static const String _youtubeUrl = "https://youtube.com";
   static const String _musicUrl = "https://music.youtube.com";
   static final ValueNotifier<String> _ipAddress = ValueNotifier<String>("");
-  static final ValueNotifier<int> _trackCount = ValueNotifier<int>(0);
 
   @override
   void initState()
   {
     super.initState();
     _updateIpAddress();
-    _getTrackCount();
   }
 
 
@@ -118,10 +118,6 @@ class _SystemPageState extends State<SystemPage>
     }
   }
 
-  Future<void> _getTrackCount() async
-  {
-    _trackCount.value = AppDatabase.trackCount;
-  }
 
 
   @override
@@ -175,10 +171,10 @@ class _SystemPageState extends State<SystemPage>
               return Text("VLC State: ${state.name}", style: Theme.of(context).textTheme.bodyLarge!.copyWith(color: Theme.of(context).colorScheme.tertiary),);
             },
           ),
-          ValueListenableBuilder<int>(
-            valueListenable: _trackCount,
-            builder: (final BuildContext context, final int count, final Widget? child) {
-              return Text("Track Count: $count", style: Theme.of(context).textTheme.bodyLarge!.copyWith(color: Theme.of(context).colorScheme.primary),);
+          ValueListenableBuilder<List<MutableTrack>>(
+            valueListenable: widget.allPlaylistTracks,
+            builder: (final BuildContext context, final List<MutableTrack> tracks, final Widget? child) {
+              return Text("Track Count: ${tracks.length}", style: Theme.of(context).textTheme.bodyLarge!.copyWith(color: Theme.of(context).colorScheme.primary),);
             },
           ),
           const Expanded(

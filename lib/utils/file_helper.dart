@@ -248,12 +248,13 @@ Future<List<TableTracksCompanion>> getAllMetaData({required final List<String> e
       final ExtendedTrackInfo? exTrack = await getExifInfo(path: path);
       if (exTrack != null)
       {
+        final String album = exTrack.album ?? trackInfo.album;
         track = TableTracksCompanion.insert(
           baseFolderId: baseFolder.id,
           title: exTrack.title ?? trackInfo.title,
           artist: exTrack.artist ?? trackInfo.artist,
-          album: exTrack.album ?? trackInfo.album,
-          albumArtist: exTrack.albumArtist ?? (exTrack.album != null ? "${exTrack.album!} Team" : "${exTrack.album} Team"),
+          album: album,
+          albumArtist: exTrack.albumArtist ?? "$album Team",
           path: path,
           pubYear: exTrack.pubYear ?? 1970,
           duration: exTrack.duration ?? 0,

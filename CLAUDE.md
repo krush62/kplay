@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-kplay is a Flutter jukebox UI for a Raspberry Pi 4B, run on the device through [flutter-pi](https://github.com/ardera/flutter-pi). Development also happens on Windows and Linux desktop (`windows/` and `linux/` runners). The `web/` folder is untracked scaffolding. The app depends on `dart:io` and spawning processes, so it cannot run as a web build.
+kplay is a Flutter jukebox UI for a Raspberry Pi 4B, run on the device through [flutter-pi](https://github.com/ardera/flutter-pi). Development also happens on Windows and Linux desktop (`windows/` and `linux/` runners). There is no web runner: the app depends on `dart:io` and spawning processes, so it cannot run as a web build.
 
 Target hardware and OS:
 
@@ -20,10 +20,14 @@ flutter pub get
 flutter analyze                      # strict lint set, see below
 flutter run -d windows               # or -d linux
 dart run build_runner build          # regenerate lib/utils/database.g.dart after changing tables in database.dart
-flutter test                         # single test: flutter test test/widget_test.dart --plain-name "<test name>"
+flutter test                         # single test: flutter test test/database_test.dart --plain-name "<test name>"
 ```
 
-`test/widget_test.dart` is still the default Flutter counter template, so it fails against the real app. There are no meaningful tests yet.
+About the tests:
+
+- The tests don't need VLC. Database tests use an in-memory Drift database, so the machine needs the sqlite3 library. The scan tests use empty files, so exiftool and ffprobe are optional.
+- There is no smoke test of `MyApp`: building `KPlay` starts VLC and opens the real database file. To check VLC behavior, write a temporary test that calls `AudioPlayerState.init()`. On Windows, set `PathProviderPlatform.instance = PathProviderWindows()` first, otherwise path_provider has no implementation in tests.
+- `flutter analyze` reports a deprecation note for every `package:flutter/material.dart` import. Its replacement, `material_ui`, needs Flutter 3.47 or newer, so don't migrate until the Linux build machine runs that version.
 
 Release builds for the Pi are made on a Linux machine, because `flutter build linux` needs a Linux host. Day-to-day development happens on Windows. To build, either clone the repo on the Linux machine or copy `assets/`, `lib/`, `linux/` and `pubspec.yaml` over. One-time setup: `flutter pub global activate flutterpi_tool`, with `~/.pub-cache/bin` on PATH.
 

@@ -370,7 +370,7 @@ class _KPlayState extends State<KPlay>
               case NavigationState.settings:
                 return SettingsPage(errorCallback: showSnackbarMessage, allPlaylistTracks: allPlaylistTracks, favoritePlaylistTracks: favoritePlaylistTracks, baseFolderNotifier: _baseFolderNotifier,);
               case NavigationState.system:
-                return const SystemPage();
+                return SystemPage(allPlaylistTracks: allPlaylistTracks);
             }
           },
         ),

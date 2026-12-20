@@ -66,7 +66,6 @@ class TablePlaylistTracks extends Table
 class AppDatabase extends _$AppDatabase
 {
   AppDatabase([final QueryExecutor? executor]) : super(executor ?? _openConnection());
-  static int trackCount = 0;
 
   @override
   int get schemaVersion => 1;
@@ -227,7 +226,6 @@ class AppDatabase extends _$AppDatabase
       }
 
     }
-    trackCount = tracks.length;
     return tracks;
   }
 
