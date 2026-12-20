@@ -230,19 +230,24 @@ class _SettingsPageState extends State<SettingsPage>
     Overlay.of(context).insert(_directoryPickerOverlay);
   }
 
-  void _newFolderSelected(final String path)
+  Future<void> _newFolderSelected(final String path) async
   {
     _directoryPickerOverlay.remove();
-    appdb.insertBaseFolder(path).then((final bool success) {
-      if (success)
-      {
-        _readBaseFolders();
-      }
-      else
-      {
-        widget.errorCallback(message: "Error: Could not add new folder");
-      }
-    });
+    final TableBaseFolder? overlappingFolder = await appdb.findOverlappingBaseFolder(path);
+    if (overlappingFolder != null)
+    {
+      widget.errorCallback(message: "Error: The folder overlaps with ${overlappingFolder.title}", seconds: 3);
+      return;
+    }
+
+    if (await appdb.insertBaseFolder(path))
+    {
+      _readBaseFolders();
+    }
+    else
+    {
+      widget.errorCallback(message: "Error: Could not add new folder");
+    }
   }
 
   void _discardDirectoryPicker()

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:kplay/kplay_theme.dart';
@@ -100,6 +101,7 @@ class _KPlayState extends State<KPlay>
   final ValueNotifier<List<TableBaseFolder>> _baseFolderNotifier = ValueNotifier<List<TableBaseFolder>>(<TableBaseFolder>[]);
 
   late OverlayEntry _playlistLoadOverlay;
+  late StreamSubscription<AudioBackendEvent> _audioBackendEvents;
   static const Duration _waitTimeForAudioPlayer = Duration(minutes: 3);
 
   @override
@@ -191,6 +193,8 @@ class _KPlayState extends State<KPlay>
       }
     },);
 
+    _audioBackendEvents = AudioPlayerState.events.listen(_onAudioBackendEvent);
+
     AudioPlayerState.audioBackendState.addListener(() {
       if (AudioPlayerState.audioBackendState.value.currentTrack != null && currentTrack.value != AudioPlayerState.audioBackendState.value.currentTrack!.dbTrack)
       {
@@ -198,6 +202,37 @@ class _KPlayState extends State<KPlay>
         getImageForTrack(path: currentTrack.value!.path).then((final Uint8List? data) {imageData.value = data;});
       }
     },);
+  }
+
+  @override
+  void dispose()
+  {
+    _audioBackendEvents.cancel();
+    super.dispose();
+  }
+
+  void _onAudioBackendEvent(final AudioBackendEvent event)
+  {
+    switch (event)
+    {
+      case AudioBackendEvent.restarted:
+        showSnackbarMessage(message: "The audio player (VLC) stopped and was restarted", seconds: 3);
+        _reloadAfterRestart();
+      case AudioBackendEvent.restartFailed:
+        showSnackbarMessage(message: "The audio player (VLC) stopped and could not be restarted!", seconds: 5);
+    }
+  }
+
+  // A restarted VLC has an empty playlist: load it again and continue where playback stopped.
+  Future<void> _reloadAfterRestart() async
+  {
+    final AudioBackendState? stateToRestore = AudioPlayerState.stateToRestore;
+    final List<MutableTrack> tracks = (playlistType.value == PlaylistType.all) ? allPlaylistTracks.value : favoritePlaylistTracks.value;
+    await _loadPlaylist(tracks: tracks);
+    if (stateToRestore != null)
+    {
+      await AudioPlayerState.restoreState(stateToRestore);
+    }
   }
 
   Future<(List<MutableTrack>, List<MutableTrack>)> _initDB() async
@@ -309,10 +344,16 @@ class _KPlayState extends State<KPlay>
 
       if (AudioPlayerState.initialized && AudioPlayerState.playbackState.value != PlaybackState.disconnected)
       {
-        await AudioPlayerState.setPlaylist(playlistFromDB: tracks);
-        await AudioPlayerState.shuffle(true);
-        await AudioPlayerState.next();
-        await AudioPlayerState.pause();
+        if (await AudioPlayerState.setPlaylist(playlistFromDB: tracks))
+        {
+          await AudioPlayerState.shuffle(true);
+          await AudioPlayerState.next();
+          await AudioPlayerState.pause();
+        }
+        else
+        {
+          showSnackbarMessage(message: "Could not load the playlist into the audio player!", seconds: 3);
+        }
       }
       else if (AudioPlayerState.startFailed)
       {

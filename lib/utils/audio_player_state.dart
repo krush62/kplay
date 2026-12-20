@@ -18,6 +18,13 @@ enum PlaybackState
   disconnected
 }
 
+// Sent on AudioPlayerState.events when VLC stopped answering and was restarted, or could not be.
+enum AudioBackendEvent
+{
+  restarted,
+  restartFailed
+}
+
 class PlaylistEntry
 {
   final MutableTrack dbTrack;
@@ -134,10 +141,35 @@ class AudioPlayerState
   static bool _pollInProgress = false;
   static int _failedPolls = 0;
 
+  // VLC is restarted when it stays unreachable for restartDelay after having answered before.
+  static const Duration restartDelay = Duration(seconds: 5);
+  static const Duration startupTimeout = Duration(seconds: 30);
+  static const int startAttempts = 3;
+  // More restarts than this within restartWindow means VLC keeps crashing, so give up.
+  static const int maxRestartsPerWindow = 3;
+  static const Duration restartWindow = Duration(minutes: 10);
+  static final StreamController<AudioBackendEvent> _events = StreamController<AudioBackendEvent>.broadcast();
+  static Stream<AudioBackendEvent> get events => _events.stream;
+  // The state before VLC stopped, to continue the same track after a restart. null if there is nothing to continue.
+  static AudioBackendState? stateToRestore;
+  static AudioBackendState _lastConnectedState = AudioBackendState.empty();
+  static final List<DateTime> _restartTimes = <DateTime>[];
+  static bool _initStarted = false;
+  static bool _connectedSinceStart = false;
+  static bool _restartInProgress = false;
+  static bool _stopping = false;
+  static DateTime? _disconnectedSince;
+
   AudioPlayerState._();
 
   static void init()
   {
+    // Start VLC only once, even if the widget calling this is rebuilt.
+    if (_initStarted)
+    {
+      return;
+    }
+    _initStarted = true;
     _startVLC().then((final bool result) {
       startFailed = !result;
       initialized = true;
@@ -180,6 +212,8 @@ class AudioPlayerState
         stdout.writeln("VLC is reachable again");
       }
       _failedPolls = 0;
+      _connectedSinceStart = true;
+      _disconnectedSince = null;
       audioBackendState.value = AudioBackendState.fromJson(curlResult.stdout.toString(), playlist.value);
       playbackState.value = audioBackendState.value.playbackState;
       audioPositionFactor.value = audioBackendState.value.positionFactor;
@@ -192,11 +226,95 @@ class AudioPlayerState
       if (_failedPolls == failedPollsUntilDisconnected)
       {
         stdout.writeln("Could not retrieve VLC state (curl exit code ${curlResult.exitCode}), marking as disconnected");
+        _lastConnectedState = audioBackendState.value;
+        _disconnectedSince = DateTime.now();
         audioBackendState.value = AudioBackendState.empty();
         playbackState.value = PlaybackState.disconnected;
         audioPositionFactor.value = 0.0;
         duration.value = 0;
       }
+
+      // Only restart a VLC that was running: during the first start-up VLC simply isn't up yet.
+      final DateTime? disconnectedSince = _disconnectedSince;
+      if (_connectedSinceStart && !_restartInProgress && !_stopping && disconnectedSince != null && DateTime.now().difference(disconnectedSince) >= restartDelay)
+      {
+        unawaited(_restartVlc());
+      }
+    }
+  }
+
+  static Future<void> _restartVlc() async
+  {
+    _restartInProgress = true;
+    try
+    {
+      final DateTime now = DateTime.now();
+      _restartTimes.removeWhere((final DateTime time) => now.difference(time) > restartWindow);
+      if (_restartTimes.length >= maxRestartsPerWindow)
+      {
+        _giveUpRestarting("VLC stopped ${_restartTimes.length + 1} times within ${restartWindow.inMinutes} minutes");
+        return;
+      }
+      // Continue the previous track only after the first crash in a while: if that track is what
+      // crashes VLC, continuing it again would crash VLC again.
+      stateToRestore = (_restartTimes.isEmpty && _lastConnectedState.currentTrack != null) ? _lastConnectedState : null;
+      _restartTimes.add(now);
+      // VLC's playlist is gone with it, so the id mapping no longer applies.
+      playlist.value = <PlaylistEntry>[];
+      _connectedSinceStart = false;
+
+      for (int attempt = 1; attempt <= startAttempts && !_stopping; attempt++)
+      {
+        stdout.writeln("VLC stopped answering, restarting it (attempt $attempt of $startAttempts)");
+        _killVlcProcess();
+        // Give the old process time to release the HTTP port.
+        await Future<void>.delayed(const Duration(seconds: 1));
+        if (await _startVLC() && await _waitUntilConnected(startupTimeout))
+        {
+          stdout.writeln("VLC restarted");
+          _events.add(AudioBackendEvent.restarted);
+          return;
+        }
+      }
+      if (!_stopping)
+      {
+        _giveUpRestarting("VLC could not be restarted");
+      }
+    }
+    finally
+    {
+      _restartInProgress = false;
+    }
+  }
+
+  static void _giveUpRestarting(final String reason)
+  {
+    stdout.writeln("$reason, giving up");
+    stateToRestore = null;
+    _connectedSinceStart = false;
+    startFailed = true;
+    _events.add(AudioBackendEvent.restartFailed);
+  }
+
+  // The poll timer keeps running during a restart and sets _connectedSinceStart once VLC answers.
+  static Future<bool> _waitUntilConnected(final Duration timeout) async
+  {
+    final DateTime deadline = DateTime.now().add(timeout);
+    while (!_connectedSinceStart && !_stopping && DateTime.now().isBefore(deadline))
+    {
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+    }
+    return _connectedSinceStart;
+  }
+
+  static void _killVlcProcess()
+  {
+    final Process? process = vlcProcess;
+    if (process != null)
+    {
+      // SIGKILL, because a VLC that stopped answering may also ignore SIGTERM.
+      Process.killPid(process.pid, ProcessSignal.sigkill);
+      vlcProcess = null;
     }
   }
 
@@ -215,8 +333,11 @@ class AudioPlayerState
     }
   }
 
-  static Future<void> setPlaylist({required final List<MutableTrack> playlistFromDB}) async
+  // Returns false if VLC did not take the playlist or its ids could not be mapped to the tracks.
+  // The mapping is then left empty, so no track can be selected by a stale id.
+  static Future<bool> setPlaylist({required final List<MutableTrack> playlistFromDB}) async
   {
+    playlist.value = <PlaylistEntry>[];
     await clearPlaylist();
 
     final StringBuffer m3uBuffer = StringBuffer();
@@ -240,7 +361,11 @@ class AudioPlayerState
     await file.writeAsString(m3uBuffer.toString());
     // VLC URL-decodes query values once (without turning '+' into spaces), so encode the whole URI as a component.
     final String m3uInput = Uri.encodeComponent(Uri.file(fileName).toString());
-    await _sendCommand(command: "in_enqueue&input=$m3uInput");
+    if (!await _sendCommand(command: "in_enqueue&input=$m3uInput"))
+    {
+      stdout.writeln("VLC did not accept the playlist file");
+      return false;
+    }
     const int waitTimeSeconds = 3;
     stdout.writeln("Waiting for VLC for $waitTimeSeconds seconds");
     await Future<void>.delayed(const Duration(seconds: waitTimeSeconds));
@@ -279,7 +404,8 @@ class AudioPlayerState
             entries.add(PlaylistEntry(dbTrack: playlistFromDB[i], playlistId: leafIds[i]));
           }
           playlist.value = entries;
-          break;
+          stdout.writeln("Setting playlist finished!");
+          return true;
         }
         else
         {
@@ -293,7 +419,8 @@ class AudioPlayerState
       stdout.writeln("Retrying in 500ms...");
       await Future<void>.delayed(const Duration(milliseconds: 500));
     }
-    stdout.writeln("Setting playlist finished!");
+    stdout.writeln("Could not map VLC's playlist ids to the tracks");
+    return false;
   }
 
   // Each playlist load writes a new playlist_<timestamp>.m3u8; VLC's playlist was just cleared, so the old ones are no longer needed.
@@ -430,8 +557,36 @@ class AudioPlayerState
     return _sendCommand(command: "pl_random");
   }
 
+  // Continues the track VLC played before it stopped, at the same position and in the same play state.
+  static Future<bool> restoreState(final AudioBackendState state) async
+  {
+    final MutableTrack? track = state.currentTrack?.dbTrack;
+    if (track == null || !await selectTrack(track))
+    {
+      return false;
+    }
+
+    // pl_play opens the file in the background; a seek sent before VLC reports the track is lost.
+    final DateTime deadline = DateTime.now().add(const Duration(seconds: 5));
+    while (audioBackendState.value.currentTrack?.dbTrack.id != track.id && DateTime.now().isBefore(deadline))
+    {
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+    }
+    if (state.position > 0)
+    {
+      await _sendCommand(command: "seek&val=${state.position}");
+    }
+    if (state.playbackState != PlaybackState.playing)
+    {
+      await pause();
+    }
+    return true;
+  }
+
   static Future<void> killVlc() async
   {
+    // Exiting or shutting down: VLC must not be restarted.
+    _stopping = true;
     if (vlcProcess != null)
     {
       bool _ = vlcProcess!.kill();

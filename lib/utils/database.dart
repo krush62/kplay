@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
+import 'package:kplay/utils/helpers.dart';
 import 'package:path_provider/path_provider.dart';
 
 part 'database.g.dart';
@@ -136,60 +137,57 @@ class AppDatabase extends _$AppDatabase
 
     try
     {
-      if (tracksToRemove.isNotEmpty)
-      {
-        await transaction(() async {
-          for (final TableTrack trackToRemove in tracksToRemove)
+      // All changes in one transaction: if any step fails, the database stays as it was.
+      await transaction(() async {
+        for (final TableTrack trackToRemove in tracksToRemove)
+        {
+          await (delete(tablePlaylistTracks)..where((final $TablePlaylistTracksTable table) => table.trackId.equals(trackToRemove.id))).go();
+          await (delete(tableTracks)..where((final $TableTracksTable tableTracks) => tableTracks.id.equals(trackToRemove.id))).go();
+        }
+
+        final List<TableTracksCompanion> tracksToUpdate = <TableTracksCompanion>[];
+        final List<TableTracksCompanion> tracksToInsert = <TableTracksCompanion>[];
+
+        for (final TableTracksCompanion track in tracks)
+        {
+          if (existingTrackPaths.contains(track.path.value))
           {
-            await (delete(tablePlaylistTracks)..where((final $TablePlaylistTracksTable table) => table.trackId.equals(trackToRemove.id))).go();
-            await (delete(tableTracks)..where((final $TableTracksTable tableTracks) => tableTracks.id.equals(trackToRemove.id))).go();
+            tracksToUpdate.add(track);
+          }
+          else
+          {
+            tracksToInsert.add(track);
+          }
+        }
+
+        // Insert new tracks in a batch
+        await batch((final Batch batch) {
+          batch.insertAll(tableTracks, tracksToInsert, mode: InsertMode.insert);
+        });
+
+        //SELECT ALL NEWLY INSERTED TRACKS
+        final List<TableTrack> newTracks = await (select(tableTracks)..where((final $TableTracksTable tableTracks) => tableTracks.path.isIn(tracksToInsert.map((final TableTracksCompanion track) => track.path.value)))).get();
+
+        //Insert new tracks into all playlist
+        final TablePlaylist? allPlaylist = await getAllPlaylist();
+        if (allPlaylist != null)
+        {
+          final List<TablePlaylistTracksCompanion> playlistTracks = <TablePlaylistTracksCompanion>[];
+          for (final TableTrack track in newTracks)
+          {
+            playlistTracks.add(TablePlaylistTracksCompanion.insert(playlistId: allPlaylist.id, trackId: track.id));
+          }
+          await batch((final Batch batch) {
+            batch.insertAll(tablePlaylistTracks, playlistTracks, mode: InsertMode.insert);
+          });
+        }
+
+        // Update existing tracks in a batch, keeping their favorite status
+        await batch((final Batch batch) {
+          for (final TableTracksCompanion trackToUpdate in tracksToUpdate) {
+            batch.update(tableTracks, trackToUpdate.copyWith(isFavorite: const Value<bool>.absent()), where: (final $TableTracksTable table) => table.path.equals(trackToUpdate.path.value));
           }
         });
-
-      }
-
-      final List<TableTracksCompanion> tracksToUpdate = <TableTracksCompanion>[];
-      final List<TableTracksCompanion> tracksToInsert = <TableTracksCompanion>[];
-
-      for (final TableTracksCompanion track in tracks)
-      {
-        if (existingTrackPaths.contains(track.path.value))
-        {
-          tracksToUpdate.add(track);
-        }
-        else
-        {
-          tracksToInsert.add(track);
-        }
-      }
-
-      // Insert new tracks in a batch
-      await batch((final Batch batch) {
-        batch.insertAll(tableTracks, tracksToInsert, mode: InsertMode.insert);
-      });
-
-      //SELECT ALL NEWLY INSERTED TRACKS
-      final List<TableTrack> newTracks = await (select(tableTracks)..where((final $TableTracksTable tableTracks) => tableTracks.path.isIn(tracksToInsert.map((final TableTracksCompanion track) => track.path.value)))).get();
-
-      //Insert new tracks into all playlist
-      final TablePlaylist? allPlaylist = await getAllPlaylist();
-      if (allPlaylist != null)
-      {
-        final List<TablePlaylistTracksCompanion> playlistTracks = <TablePlaylistTracksCompanion>[];
-        for (final TableTrack track in newTracks)
-        {
-          playlistTracks.add(TablePlaylistTracksCompanion.insert(playlistId: allPlaylist.id, trackId: track.id));
-        }
-        await batch((final Batch batch) {
-          batch.insertAll(tablePlaylistTracks, playlistTracks, mode: InsertMode.insert);
-        });
-      }
-
-      // Update existing tracks in a batch, keeping their favorite status
-      await batch((final Batch batch) {
-        for (final TableTracksCompanion trackToUpdate in tracksToUpdate) {
-          batch.update(tableTracks, trackToUpdate.copyWith(isFavorite: const Value<bool>.absent()), where: (final $TableTracksTable table) => table.path.equals(trackToUpdate.path.value));
-        }
       });
     }
     catch (_)
@@ -249,14 +247,24 @@ class AppDatabase extends _$AppDatabase
   }
 
 
+  // Returns a base folder that is the same as, inside of or around [path], or null if there is none.
+  Future<TableBaseFolder?> findOverlappingBaseFolder(final String path) async
+  {
+    final List<TableBaseFolder> folders = await select(tableBaseFolders).get();
+    return folders.where((final TableBaseFolder folder) => pathsOverlap(folder.title, path)).firstOrNull;
+  }
+
   Future<bool> insertBaseFolder(final String path) async
   {
     bool success = false;
 
-    //TODO check that the path is not inside another one (or vice versa)
-
     try
     {
+      // Overlapping folders would make the scan find the same files twice.
+      if (await findOverlappingBaseFolder(path) != null)
+      {
+        return false;
+      }
       final int insertedRows = await into(tableBaseFolders).insert(TableBaseFoldersCompanion.insert(title: path));
       success = insertedRows > 0;
     }

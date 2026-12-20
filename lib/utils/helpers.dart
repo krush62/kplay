@@ -1,6 +1,8 @@
 
 import 'dart:math';
 
+import 'package:path/path.dart' as p;
+
 String truncateFront({required final String text, required final int maxChars})
 {
   const String ellipsis = "...";
@@ -49,4 +51,11 @@ String generatePassword({required final int length})
 
   }
   return sb.toString();
+}
+
+// True if both paths are the same folder or one lies inside the other. Scanning two such
+// folders would find the same files twice. Case-insensitive on Windows.
+bool pathsOverlap(final String a, final String b)
+{
+  return p.equals(a, b) || p.isWithin(a, b) || p.isWithin(b, a);
 }

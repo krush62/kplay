@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kplay/utils/helpers.dart';
+import 'package:path/path.dart' as p;
 
 void main()
 {
@@ -43,6 +44,30 @@ void main()
     {
       expect(generatePassword(length: 2).length, 6);
       expect(generatePassword(length: 40).length, 16);
+    });
+  });
+
+  group('pathsOverlap', ()
+  {
+    final String music = p.join(p.current, 'music');
+
+    test('detects the same folder, also with a trailing separator', ()
+    {
+      expect(pathsOverlap(music, music), isTrue);
+      expect(pathsOverlap(music, '$music${p.separator}'), isTrue);
+    });
+
+    test('detects folders inside each other in both directions', ()
+    {
+      expect(pathsOverlap(music, p.join(music, 'rock')), isTrue);
+      expect(pathsOverlap(p.join(music, 'rock'), music), isTrue);
+    });
+
+    test('allows separate folders, also with a common name prefix', ()
+    {
+      expect(pathsOverlap(music, p.join(p.current, 'podcasts')), isFalse);
+      expect(pathsOverlap(music, '${music}2'), isFalse);
+      expect(pathsOverlap(p.join(music, 'rock'), p.join(music, 'pop')), isFalse);
     });
   });
 }

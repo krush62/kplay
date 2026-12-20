@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:drift/drift.dart';
+import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kplay/utils/database.dart';
@@ -81,6 +81,34 @@ void main()
     // e.g. ".flac" unticked in the settings: only found.mp3 is scanned.
     expect(await db.insertTracks(tracks: <TableTracksCompanion>[scanned(found)]), isTrue);
     expect(await trackNames(), <String>['found.mp3', 'kept.flac']);
+  });
+
+  test('a failing sync changes nothing', () async
+  {
+    final String kept = await createFile('kept.mp3');
+    final String gone = await createFile('gone.mp3');
+    await db.insertTracks(tracks: <TableTracksCompanion>[scanned(kept), scanned(gone)]);
+    await File(gone).delete();
+
+    // The duplicate path makes the insert fail after gone.mp3 was already removed.
+    final String newFile = await createFile('new.mp3');
+    expect(await db.insertTracks(tracks: <TableTracksCompanion>[scanned(kept, title: 'Changed'), scanned(newFile), scanned(newFile)]), isFalse);
+    expect(await trackNames(), <String>['gone.mp3', 'kept.mp3']);
+    expect((await db.getAllTracks()).map((final TableTrack t) => t.title), everyElement('Title'));
+  });
+
+  test('insertBaseFolder rejects folders that overlap an existing one', () async
+  {
+    final String outer = tempDir.path;
+    final String inner = p.join(outer, 'inner');
+    expect(await db.insertBaseFolder(inner), isFalse);
+    expect(await db.insertBaseFolder('$outer${p.separator}'), isFalse);
+    expect((await db.findOverlappingBaseFolder(inner))?.title, outer);
+
+    final String separate = '${outer}_other';
+    expect(await db.findOverlappingBaseFolder(separate), isNull);
+    expect(await db.insertBaseFolder(separate), isTrue);
+    expect((await db.select(db.tableBaseFolders).get()).length, 2);
   });
 
   test('deleteTrack removes the track and its playlist entry', () async

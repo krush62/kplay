@@ -82,7 +82,8 @@ Future<Uint8List?> getImageForTrack({required final String path}) async
     {
       final ProcessResult exifToolResult = await Process.run("exiftool", <String>["-b", "-$arg", path], stdoutEncoding: null);
 
-      if (exifToolResult.exitCode == 0 && exifToolResult.stdout is Uint8List)
+      // Without cover art exiftool succeeds with empty output; that must show the placeholder, not a broken image.
+      if (exifToolResult.exitCode == 0 && exifToolResult.stdout is Uint8List && (exifToolResult.stdout as Uint8List).isNotEmpty)
       {
         imageData = exifToolResult.stdout as Uint8List;
       }
@@ -236,11 +237,17 @@ Future<ExtendedTrackInfo?> getExifInfo({required final String path}) async
 Future<List<TableTracksCompanion>> getAllMetaData({required final List<String> extensions, required  final List<TableBaseFolder> baseFolders, required final bool recursive, required final ValueNotifier<String?> updateLabelNotifier}) async
 {
   final List<TableTracksCompanion> tracks = <TableTracksCompanion>[];
+  // Base folders added before overlapping ones were rejected can contain the same file twice.
+  final Set<String> scannedPaths = <String>{};
   for (final TableBaseFolder baseFolder in baseFolders)
   {
     final Set<String> paths = await _getFileListFromFolder(folder: baseFolder.title, recursive: recursive, extensions: extensions);
     for (final String path in paths)
     {
+      if (!scannedPaths.add(path))
+      {
+        continue;
+      }
       updateLabelNotifier.value = 'Scanning: " ${truncateFront(text: path, maxChars: 64)}"';
       TableTracksCompanion? track;
       final SimpleTrackInfo trackInfo = _extractTrackInfo(path);

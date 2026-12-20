@@ -54,6 +54,19 @@ void main()
     expect(names(await scan(folder: library.path, recursive: false)), <String>{'top.mp3'});
   });
 
+  test('scans files under overlapping base folders only once', () async
+  {
+    await createFile(p.join('inner', 'song.mp3'));
+    final List<TableTracksCompanion> tracks = await getAllMetaData(
+      extensions: <String>['.mp3'],
+      baseFolders: <TableBaseFolder>[TableBaseFolder(id: 1, title: library.path), TableBaseFolder(id: 2, title: p.join(library.path, 'inner'))],
+      recursive: true,
+      updateLabelNotifier: ValueNotifier<String?>(null),
+    );
+    expect(tracks.length, 1);
+    expect(tracks.single.baseFolderId.value, 1);
+  });
+
   test('throws when the base folder is missing', ()
   {
     expect(scan(folder: p.join(library.path, 'missing')), throwsA(isA<FileSystemException>()));
