@@ -11,6 +11,7 @@ class _FakeVlc
   final List<HttpRequest> requests = <HttpRequest>[];
   int statusCode = HttpStatus.ok;
   bool random = false;
+  String state = "paused";
 
   Future<void> start() async
   {
@@ -19,12 +20,16 @@ class _FakeVlc
     {
       requests.add(request);
       request.response.statusCode = statusCode;
-      request.response.write(jsonEncode(<String, Object>{"state": "paused", "random": random}));
+      // A complete status, so the app reads a real playback state from it.
+      request.response.write(jsonEncode(<String, Object>{"state": state, "random": random, "length": 200, "time": 10, "volume": 256, "currentplid": -1, "position": 0.05}));
       request.response.close();
     });
   }
 
   List<String?> get commands => requests.map((final HttpRequest r) => r.uri.queryParameters['command']).toList();
+
+  // Status requests without a command: the app's polls.
+  int get polls => commands.where((final String? command) => command == null).length;
 }
 
 void main()
@@ -48,6 +53,7 @@ void main()
     vlc.requests.clear();
     vlc.statusCode = HttpStatus.ok;
     vlc.random = false;
+    vlc.state = "paused";
   });
 
   test('sends commands with the password as basic auth', () async
@@ -91,5 +97,38 @@ void main()
     vlc.random = true;
     expect(await AudioPlayerState.shuffle(true), isTrue);
     expect(vlc.commands, <String?>[null]);
+  });
+
+  test('polls fast while playing or disconnected and slowly while paused or stopped', ()
+  {
+    expect(AudioPlayerState.pollInterval(PlaybackState.playing), AudioPlayerState.queryInterval);
+    expect(AudioPlayerState.pollInterval(PlaybackState.disconnected), AudioPlayerState.queryInterval);
+    expect(AudioPlayerState.pollInterval(PlaybackState.paused), AudioPlayerState.idleQueryInterval);
+    expect(AudioPlayerState.pollInterval(PlaybackState.stopped), AudioPlayerState.idleQueryInterval);
+    expect(AudioPlayerState.idleQueryInterval, greaterThan(AudioPlayerState.queryInterval));
+  });
+
+  test('while paused, polls rarely, but right after a command', () async
+  {
+    AudioPlayerState.startPolling();
+    addTearDown(AudioPlayerState.stopPolling);
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(AudioPlayerState.playbackState.value, PlaybackState.paused);
+    expect(vlc.polls, 1);
+
+    // Well within the idle interval: no second poll yet.
+    await Future<void>.delayed(const Duration(milliseconds: 1000));
+    expect(vlc.polls, 1);
+
+    // The command's effect shows at once instead of after the idle interval.
+    vlc.state = "playing";
+    expect(await AudioPlayerState.play(), isTrue);
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(vlc.polls, 2);
+    expect(AudioPlayerState.playbackState.value, PlaybackState.playing);
+
+    // Playing: polls every half second again.
+    await Future<void>.delayed(const Duration(milliseconds: 1100));
+    expect(vlc.polls, greaterThanOrEqualTo(3));
   });
 }

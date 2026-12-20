@@ -7,8 +7,9 @@ import 'package:kplay/main.dart';
 import 'package:kplay/utils/confirm_dialog.dart';
 import 'package:kplay/utils/database.dart';
 import 'package:kplay/utils/directory_picker.dart';
-import 'package:kplay/utils/file_helper.dart';
 import 'package:kplay/utils/helpers.dart';
+import 'package:kplay/utils/library_scan.dart';
+import 'package:kplay/utils/progress_overlay.dart';
 import 'package:path/path.dart' as p;
 
 class SettingsPage extends StatefulWidget
@@ -44,8 +45,6 @@ class _SettingsPageState extends State<SettingsPage>
     ".ogg": _extensionOgg,
     ".opus": _extensionOpus,
   };
-  static const String _settingExtensions = "scan.extensions";
-  static const String _settingRecursive = "scan.recursive";
   bool _minimumOverlayTimerRunning = false;
 
   late OverlayEntry _alertOverlay;
@@ -56,47 +55,7 @@ class _SettingsPageState extends State<SettingsPage>
   void initState() 
   {
     super.initState();
-    _alertOverlay = OverlayEntry(
-      builder: (final BuildContext context) {
-        return Stack(
-          children:<Widget>[
-            ModalBarrier(
-              dismissible: false,
-              color: Colors.black.withAlpha(100),
-            ),
-            Center(
-              child: Padding(
-                padding: const EdgeInsets.all(16.0),
-                child: Material(
-                  borderRadius: BorderRadius.circular(10),
-                  child: Padding(
-                    padding: const EdgeInsets.all(16.0),
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Row(
-                        children: <Widget>[
-                          const CircularProgressIndicator(),
-                          const SizedBox(width: 20,),
-                          ValueListenableBuilder<String?>(
-                              valueListenable: _currentStatus,
-                              builder: (final BuildContext context, final String? status, final Widget? child)
-                              {
-                                return Text(status ?? "finishing...");
-                              },
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        );
-      },
-    );
+    _alertOverlay = createProgressOverlay(label: _currentStatus, fallback: "finishing...");
 
     _directoryPickerOverlay = OverlayEntry(
       builder: (final BuildContext context) {
@@ -132,20 +91,12 @@ class _SettingsPageState extends State<SettingsPage>
   {
     try
     {
-      final String? extensions = await appdb.getSetting(_settingExtensions);
-      final String? recursive = await appdb.getSetting(_settingRecursive);
-      if (extensions != null)
+      final ScanSettings settings = await loadScanSettings(appdb);
+      for (final MapEntry<String, ValueNotifier<bool>> extension in _extensions.entries)
       {
-        final Set<String> enabledExtensions = extensions.split(",").toSet();
-        for (final MapEntry<String, ValueNotifier<bool>> extension in _extensions.entries)
-        {
-          extension.value.value = enabledExtensions.contains(extension.key);
-        }
+        extension.value.value = settings.extensions.contains(extension.key);
       }
-      if (recursive != null)
-      {
-        _scanRecursive.value = (recursive == "true");
-      }
+      _scanRecursive.value = settings.recursive;
     }
     catch (_)
     {
@@ -160,11 +111,10 @@ class _SettingsPageState extends State<SettingsPage>
 
   Future<void> _saveScanSettings() async
   {
-    final String extensions = _extensions.entries.where((final MapEntry<String, ValueNotifier<bool>> extension) => extension.value.value).map((final MapEntry<String, ValueNotifier<bool>> extension) => extension.key).join(",");
+    final Set<String> extensions = _extensions.entries.where((final MapEntry<String, ValueNotifier<bool>> extension) => extension.value.value).map((final MapEntry<String, ValueNotifier<bool>> extension) => extension.key).toSet();
     try
     {
-      await appdb.setSetting(_settingExtensions, extensions);
-      await appdb.setSetting(_settingRecursive, _scanRecursive.value.toString());
+      await saveScanSettings(appdb, (extensions: extensions, recursive: _scanRecursive.value));
     }
     catch (_)
     {
@@ -227,41 +177,32 @@ class _SettingsPageState extends State<SettingsPage>
     });
   }
 
-  void _updatePlaylists()
+  Future<void> _updatePlaylists() async
   {
-    appdb.getAllTracks().then((final List<TableTrack> tracks) {
-      final List<MutableTrack> allTracks = <MutableTrack>[];
-      final List<MutableTrack> favoriteTracks = <MutableTrack>[];
-      for (final TableTrack track in tracks)
-      {
-        allTracks.add(MutableTrack.fromTableTrack(track));
-        if (track.isFavorite)
-        {
-          favoriteTracks.add(MutableTrack.fromTableTrack(track));
-        }
-      }
-      widget.allPlaylistTracks.value = allTracks;
-      widget.favoritePlaylistTracks.value = favoriteTracks;
-    });
+    final LibraryTracks? library = await loadLibrary(appdb);
+    if (library == null)
+    {
+      widget.errorCallback(message: "Error: Could not read the library database", seconds: 3);
+      return;
+    }
+    widget.allPlaylistTracks.value = library.all;
+    widget.favoritePlaylistTracks.value = library.favorites;
   }
 
   
   Future<void> _onRefresh() async
   {
-    final List<String> extensions = _extensions.entries.where((final MapEntry<String, ValueNotifier<bool>> extension) => extension.value.value).map((final MapEntry<String, ValueNotifier<bool>> extension) => extension.key).toList();
     _currentStatus.value = "Reading base folders...";
     try
     {
-      // Files that haven't changed since the last scan are skipped.
-      final Map<String, FileStamp> knownFiles = await appdb.getFileStamps();
-      final List<TableTracksCompanion> tracks = await getAllMetaData(extensions: extensions, baseFolders: widget.baseFolderNotifier.value, recursive: _scanRecursive.value, updateLabelNotifier: _currentStatus, knownFiles: knownFiles);
-      _currentStatus.value = "Updating database...";
-      final bool success = await appdb.insertTracks(tracks: tracks);
-      if (!success)
-      {
-        widget.errorCallback(message: "Error: Could not update the database", seconds: 3);
-      }
-      _updatePlaylists();
+      // Uses the saved scan options, which every checkbox change has already stored.
+      final ScanResult result = await scanLibrary(db: appdb, status: _currentStatus);
+      widget.errorCallback(message: describeScanResult(result), seconds: 3);
+      await _updatePlaylists();
+    }
+    on LibraryUpdateException
+    {
+      widget.errorCallback(message: "Error: Could not update the database", seconds: 3);
     }
     on FileSystemException catch (e)
     {

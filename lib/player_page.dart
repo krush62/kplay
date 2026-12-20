@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:kplay/main.dart';
 import 'package:kplay/utils/audio_player_state.dart';
+import 'package:kplay/utils/confirm_dialog.dart';
 import 'package:kplay/utils/database.dart';
 import 'package:kplay/utils/file_helper.dart';
 import 'package:kplay/utils/helpers.dart';
@@ -13,14 +14,14 @@ import 'package:marquee/marquee.dart';
 
 class PlayerPage extends StatefulWidget
 {
-  const PlayerPage({super.key, required this.imageData, required this.currentTrack, required this.playlistType, required this.toggleFavorite, required this.allPlaylistTracks, required this.favoritePlaylistTracks});
+  const PlayerPage({super.key, required this.imageData, required this.currentTrack, required this.playlistType, required this.toggleFavorite, required this.removeTrack});
 
   final Function() toggleFavorite;
   final ValueNotifier<Uint8List?> imageData;
   final ValueNotifier<MutableTrack?> currentTrack;
   final ValueNotifier<PlaylistType> playlistType;
-  final ValueNotifier<List<MutableTrack>> allPlaylistTracks;
-  final ValueNotifier<List<MutableTrack>> favoritePlaylistTracks;
+  // Called with the id of a deleted track, to drop it from the track lists.
+  final void Function(int trackId) removeTrack;
 
   @override
   State<PlayerPage> createState() => _PlayerPageState();
@@ -30,66 +31,8 @@ class _PlayerPageState extends State<PlayerPage>
 {
   static const double favoriteHeight = 28;
   static const double padding = 8;
-  late OverlayEntry _alertOverlay;
   bool _deleteInProgress = false;
   final ValueNotifier<double?> _dragPosition = ValueNotifier<double?>(null);
-
-  @override
-  void initState()
-  {
-    super.initState();
-    _alertOverlay = OverlayEntry(
-      builder: (final BuildContext context) {
-        return Stack(
-          children:<Widget>[
-            ModalBarrier(
-              dismissible: false,
-              color: Colors.black.withAlpha(100),
-            ),
-            Center(
-              child: Padding(
-                padding: const EdgeInsets.all(16.0),
-                child: Material(
-                  borderRadius: BorderRadius.circular(10),
-                  child: Padding(
-                    padding: const EdgeInsets.all(16.0),
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: <Widget>[
-                          Text("Do you want to delete this track?", style: Theme.of(context).textTheme.headlineMedium!.copyWith(color: Theme.of(context).colorScheme.errorContainer),),
-                          const SizedBox(height: 16,),
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: <Widget>[
-                             SizedBox(
-                               width: 128,
-                               height: 64,
-                               child: IconButton.filledTonal(onPressed: (){_deleteTrackDeclined();}, icon: const Icon(Icons.cancel, size: 48,)),
-                             ),
-                             const SizedBox(width: 32,),
-                             SizedBox(
-                                 width: 128,
-                                 height: 64,
-                                 child: IconButton.filledTonal(onPressed: (){_deleteTrackAccepted();}, icon: const Icon(Icons.check, size: 48)),
-                             ),
-                           ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
 
   Future<void> _playPressed() async
   {
@@ -141,25 +84,21 @@ class _PlayerPageState extends State<PlayerPage>
     }
   }
 
-  void _longPressOnTitle()
+  Future<void> _longPressOnTitle() async
   {
-    if (widget.currentTrack.value != null && !_alertOverlay.mounted)
-    {
-      Overlay.of(context).insert(_alertOverlay);
-    }
-  }
-
-  Future<void> _deleteTrackAccepted() async
-  {
-    // A second tap while deleting would delete the next track, which is already playing.
-    if (_deleteInProgress)
+    final MutableTrack? track = widget.currentTrack.value;
+    // A second long press while deleting would delete the next track, which is already playing.
+    if (track == null || _deleteInProgress)
     {
       return;
     }
     _deleteInProgress = true;
     try
     {
-      await _deleteTrack();
+      if (await showConfirmDialog(context: context, question: "Do you want to delete this track?", details: "${track.title}\n\nThe file is deleted from the disk."))
+      {
+        await _deleteTrack(track);
+      }
     }
     catch (e)
     {
@@ -168,28 +107,17 @@ class _PlayerPageState extends State<PlayerPage>
     finally
     {
       _deleteInProgress = false;
-      if (_alertOverlay.mounted)
-      {
-        _alertOverlay.remove();
-      }
     }
   }
 
-  Future<void> _deleteTrack() async
+  Future<void> _deleteTrack(final MutableTrack track) async
   {
-    final MutableTrack? track = widget.currentTrack.value;
-    if (track == null)
-    {
-      return;
-    }
     await AudioPlayerState.next();
     if (await AudioPlayerState.removeTrackFromPlaylist(track))
     {
-      // Match by id: the current track can be a different object than the list entries (e.g. after toggling its favorite).
       // removeTrackFromPlaylist already dropped the track from VLC's id mapping, so the lists still match the
-      // loaded playlist and the playlist listeners in main.dart don't reload it.
-      widget.allPlaylistTracks.value = widget.allPlaylistTracks.value.where((final MutableTrack t) => t.id != track.id).toList();
-      widget.favoritePlaylistTracks.value = widget.favoritePlaylistTracks.value.where((final MutableTrack t) => t.id != track.id).toList();
+      // loaded playlist and main.dart doesn't reload it.
+      widget.removeTrack(track.id);
       if (await appdb.deleteTrack(track))
       {
         deleteFile(path: track.path);
@@ -210,14 +138,6 @@ class _PlayerPageState extends State<PlayerPage>
     if (mounted)
     {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
-    }
-  }
-
-  void _deleteTrackDeclined()
-  {
-    if (_alertOverlay.mounted)
-    {
-      _alertOverlay.remove();
     }
   }
 

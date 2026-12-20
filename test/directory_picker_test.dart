@@ -78,4 +78,40 @@ void main()
     expect(find.text('alpha'), findsOneWidget);
     expect(useButton(tester).onPressed, isNotNull);
   });
+
+  test('offers the home folder first, then USB drives or the Windows drives', () async
+  {
+    final List<FolderShortcut> linux = await folderShortcuts(environment: <String, String>{'HOME': root.path, 'USER': 'nobody_kplay_test'}, windows: false);
+    expect(linux.first.label, 'Home');
+    expect(linux.first.dir.path, root.path);
+    // Only places that exist: the test user has no /media folder of their own.
+    expect(linux.where((final FolderShortcut s) => s.dir.path == '/media/nobody_kplay_test'), isEmpty);
+    for (final FolderShortcut shortcut in linux)
+    {
+      expect(await shortcut.dir.exists(), isTrue);
+    }
+
+    final List<FolderShortcut> windows = await folderShortcuts(environment: <String, String>{'USERPROFILE': root.path}, windows: true);
+    expect(windows.first.dir.path, root.path);
+    if (Platform.isWindows)
+    {
+      expect(windows.map((final FolderShortcut s) => s.label), contains('C:'));
+    }
+  });
+
+  test('has no home shortcut if the home folder is unknown', () async
+  {
+    final List<FolderShortcut> shortcuts = await folderShortcuts(environment: <String, String>{}, windows: false);
+    expect(shortcuts.where((final FolderShortcut s) => s.label == 'Home'), isEmpty);
+  });
+
+  testWidgets('a shortcut opens its folder', (final WidgetTester tester) async
+  {
+    await pumpPicker(tester, onSelected: (final String dir) {});
+    final List<FolderShortcut> shortcuts = (await tester.runAsync(() => folderShortcuts()))!;
+    final FolderShortcut home = shortcuts.firstWhere((final FolderShortcut s) => s.label == 'Home');
+    await tester.tap(find.widgetWithText(ActionChip, 'Home'));
+    await waitForListing(tester);
+    expect(find.text(home.dir.path), findsOneWidget);
+  });
 }

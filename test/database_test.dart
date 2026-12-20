@@ -208,4 +208,27 @@ void main()
     expect(await db.getAllTracks(), isEmpty);
     expect(await db.select(db.tableBaseFolders).get(), isEmpty);
   });
+
+  test('sorts albums and titles without regard to case', () async
+  {
+    final List<TableTracksCompanion> tracks = <TableTracksCompanion>[];
+    for (final (String album, String title) entry in <(String, String)>[('beta', 'b'), ('Alpha', 'Z'), ('Gamma', 'a'), ('Alpha', 'a')])
+    {
+      final String path = await createFile('${entry.$1}-${entry.$2}.mp3');
+      tracks.add(TableTracksCompanion.insert(baseFolderId: folderId, path: path, title: entry.$2, album: entry.$1, artist: 'Artist', albumArtist: 'Album Artist', pubYear: 2000, duration: 20, isFavorite: false));
+    }
+    expect(await db.insertTracks(tracks: tracks), isTrue);
+    expect((await db.getAllTracks()).map((final TableTrack t) => '${t.album}/${t.title}'), <String>['Alpha/a', 'Alpha/Z', 'beta/b', 'Gamma/a']);
+  });
+
+  test('deleting a track removes it from the library and the "all" playlist', () async
+  {
+    final String path = await createFile('song.mp3');
+    expect(await db.insertTracks(tracks: <TableTracksCompanion>[scanned(path)]), isTrue);
+    final TableTrack track = (await db.getAllTracks()).single;
+    expect(await db.deleteTrack(MutableTrack.fromTableTrack(track)), isTrue);
+    expect(await db.getAllTracks(), isEmpty);
+    expect(await db.select(db.tablePlaylistTracks).get(), isEmpty);
+    expect(await db.deleteTrack(MutableTrack.fromTableTrack(track)), isFalse);
+  });
 }

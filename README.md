@@ -72,6 +72,12 @@ Raspberry Pi Imager
 - Reboot: `sudo reboot now`
 
 ## Build
+### Release Build on GitHub
+- Set the new version in `pubspec.yaml` (e.g. `version: 1.1.0+2`), commit and push.
+- Push a tag of that version: `git tag v1.1.0` and `git push origin v1.1.0`.
+- The *Release* workflow tests the app, builds it for FlutterPi and attaches the archive to the GitHub release of that tag. The install step above downloads it. The System page shows the installed version.
+- Started by hand (*Actions* > *Release* > *Run workflow*), it only builds and keeps the archive as a workflow artifact.
+
 ### Build on Linux Machine
 - Prepare for FlutterPi (one time only)
 - Install SDK: [Flutter Documentation](https://docs.flutter.dev/get-started/install/linux/desktop) to ~/flutter

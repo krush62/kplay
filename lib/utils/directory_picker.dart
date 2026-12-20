@@ -16,6 +16,57 @@ class DirectoryPicker extends StatefulWidget {
   State<DirectoryPicker> createState() => _DirectoryPickerState();
 }
 
+typedef FolderShortcut = ({String label, Directory dir, IconData icon});
+
+// Places to start from: the home folder, and where USB drives are mounted (Raspberry Pi OS: /media/<user>),
+// or the drives on Windows. Only places that exist are returned. [environment] and [windows] are for tests.
+Future<List<FolderShortcut>> folderShortcuts({final Map<String, String>? environment, final bool? windows}) async
+{
+  final Map<String, String> env = environment ?? Platform.environment;
+  final bool isWindows = windows ?? Platform.isWindows;
+  final List<FolderShortcut> candidates = <FolderShortcut>[];
+  final String? home = homeFolderPath(environment: env, windows: isWindows);
+  if (home != null)
+  {
+    candidates.add((label: "Home", dir: Directory(home), icon: Icons.home));
+  }
+  if (isWindows)
+  {
+    for (int letter = "C".codeUnitAt(0); letter <= "Z".codeUnitAt(0); letter++)
+    {
+      final String drive = "${String.fromCharCode(letter)}:";
+      candidates.add((label: drive, dir: Directory("$drive\\"), icon: Icons.storage));
+    }
+  }
+  else
+  {
+    final String? user = env["USER"];
+    if (user != null)
+    {
+      candidates.add((label: "USB (/media/$user)", dir: Directory("/media/$user"), icon: Icons.usb));
+    }
+    candidates.add((label: "USB (/media)", dir: Directory("/media"), icon: Icons.usb));
+    candidates.add((label: "/mnt", dir: Directory("/mnt"), icon: Icons.storage));
+  }
+  // All checks at once: on Windows, a missing drive can take a moment to answer.
+  final List<bool> exists = await Future.wait(candidates.map((final FolderShortcut place) => place.dir.exists()));
+  final List<FolderShortcut> shortcuts = <FolderShortcut>[
+    for (int i = 0; i < candidates.length; i++)
+      if (exists[i]) candidates[i],
+  ];
+  // /media only if the user's own USB folder isn't there.
+  if (shortcuts.any((final FolderShortcut place) => place.dir.path.startsWith("/media/")))
+  {
+    shortcuts.removeWhere((final FolderShortcut place) => place.dir.path == "/media");
+  }
+  return shortcuts;
+}
+
+String? homeFolderPath({final Map<String, String>? environment, final bool? windows})
+{
+  return (environment ?? Platform.environment)[(windows ?? Platform.isWindows) ? "USERPROFILE" : "HOME"];
+}
+
 // The subfolders of a folder, or the error that occurred while listing them.
 class _DirectoryListing
 {
@@ -30,17 +81,39 @@ class _DirectoryPickerState extends State<DirectoryPicker>
   final ValueNotifier<Directory?> currentDir = ValueNotifier<Directory?>(null);
   // null while the current folder is being listed.
   final ValueNotifier<_DirectoryListing?> listing = ValueNotifier<_DirectoryListing?>(null);
+  final ValueNotifier<List<FolderShortcut>> shortcuts = ValueNotifier<List<FolderShortcut>>(<FolderShortcut>[]);
 
   @override
   void initState() {
     super.initState();
     _openStartDirectory();
+    // Checking the drives can take a moment on Windows, so the start folder doesn't wait for it.
+    folderShortcuts().then((final List<FolderShortcut> places) {
+      if (mounted)
+      {
+        shortcuts.value = places;
+      }
+    });
   }
 
+  // The last folder opened, or else the home folder.
   Future<void> _openStartDirectory() async
   {
     final String? lastDir = DirectoryPicker.lastDir;
-    final Directory startDir = (lastDir != null && await Directory(lastDir).exists()) ? Directory(lastDir) : await getApplicationDocumentsDirectory();
+    final String? home = homeFolderPath();
+    final Directory startDir;
+    if (lastDir != null && await Directory(lastDir).exists())
+    {
+      startDir = Directory(lastDir);
+    }
+    else if (home != null && await Directory(home).exists())
+    {
+      startDir = Directory(home);
+    }
+    else
+    {
+      startDir = await getApplicationDocumentsDirectory();
+    }
     if (mounted)
     {
       await _openDirectory(startDir);
@@ -76,6 +149,7 @@ class _DirectoryPickerState extends State<DirectoryPicker>
   {
     currentDir.dispose();
     listing.dispose();
+    shortcuts.dispose();
     super.dispose();
   }
 
@@ -87,7 +161,7 @@ class _DirectoryPickerState extends State<DirectoryPicker>
         children: <Widget>[
           const Icon(Icons.folder, size: 32,),
           const SizedBox(width: 16,),
-          Text(title ?? path.basename(dir.path), style: const TextStyle(fontSize: 32),),
+          Expanded(child: Text(title ?? path.basename(dir.path), style: const TextStyle(fontSize: 32), maxLines: 1, overflow: TextOverflow.ellipsis,),),
         ],
       ),
     );
@@ -120,6 +194,31 @@ class _DirectoryPickerState extends State<DirectoryPicker>
               {
                 return Text(dir.path, style: const TextStyle(fontSize: 24),);
               }
+            },
+          ),
+          ValueListenableBuilder<List<FolderShortcut>>(
+            valueListenable: shortcuts,
+            builder: (final BuildContext context, final List<FolderShortcut> places, final Widget? child) {
+              if (places.isEmpty)
+              {
+                return const SizedBox.shrink();
+              }
+              return SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: <Widget>[
+                    for (final FolderShortcut place in places)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8, top: 4, bottom: 4),
+                        child: ActionChip(
+                          avatar: Icon(place.icon),
+                          label: Text(place.label, style: const TextStyle(fontSize: 20),),
+                          onPressed: () {_directorySelected(place.dir);},
+                        ),
+                      ),
+                  ],
+                ),
+              );
             },
           ),
           Expanded(

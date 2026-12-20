@@ -264,7 +264,7 @@ class AppDatabase extends _$AppDatabase
     {
       final JoinedSelectStatement<HasResultSet, dynamic> query = select(tablePlaylistTracks).join(<Join<HasResultSet, dynamic>>[leftOuterJoin(tableTracks, tableTracks.id.equalsExp(tablePlaylistTracks.trackId))]);
       query.where(tablePlaylistTracks.playlistId.equals(allPlaylist.id));
-      query.orderBy(<OrderingTerm>[OrderingTerm.asc(tableTracks.album), OrderingTerm.asc(tableTracks.title)]);
+      query.orderBy(<OrderingTerm>[OrderingTerm.asc(tableTracks.album.collate(Collate.noCase)), OrderingTerm.asc(tableTracks.album), OrderingTerm.asc(tableTracks.title.collate(Collate.noCase))]);
       final List<TypedResult> playlistTracks = await query.get();
       for (final TypedResult typedResult in playlistTracks)
       {
@@ -283,7 +283,7 @@ class AppDatabase extends _$AppDatabase
     {
       final JoinedSelectStatement<HasResultSet, dynamic> query = select(tablePlaylistTracks).join(<Join<HasResultSet, dynamic>>[leftOuterJoin(tableTracks, tableTracks.id.equalsExp(tablePlaylistTracks.trackId))]);
       query.where(tablePlaylistTracks.playlistId.equals(allPlaylist.id) & tableTracks.isFavorite.equals(true));
-      query.orderBy(<OrderingTerm>[OrderingTerm.asc(tableTracks.album), OrderingTerm.asc(tableTracks.title)]);
+      query.orderBy(<OrderingTerm>[OrderingTerm.asc(tableTracks.album.collate(Collate.noCase)), OrderingTerm.asc(tableTracks.album), OrderingTerm.asc(tableTracks.title.collate(Collate.noCase))]);
       final List<TypedResult> playlistTracks = await query.get();
       for (final TypedResult typedResult in playlistTracks)
       {
@@ -327,25 +327,40 @@ class AppDatabase extends _$AppDatabase
     bool success = false;
     try
     {
-      //get all tracks that use this base folder
-      final List<TableTrack> tracksWithBaseFolder = await (select(tableTracks)..where((final $TableTracksTable tbl) => tbl.baseFolderId.equals(folder.id))).get();
-      //delete all playlist entries that use these tracks
-      await (delete(tablePlaylistTracks)..where((final $TablePlaylistTracksTable tbl) => tbl.trackId.isIn(tracksWithBaseFolder.map((final TableTrack track) => track.id)))).go();
-      //delete all tracks that use this base folder
-      await (delete(tableTracks)..where((final $TableTracksTable tbl) => tbl.baseFolderId.equals(folder.id))).go();
-      //delete the base folder
-      final int deletedFolderEntries = await (delete(tableBaseFolders)..where((final $TableBaseFoldersTable tableBaseFolders) => tableBaseFolders.id.equals(folder.id))).go();
-      success = deletedFolderEntries > 0;
+      // One transaction: if a step fails, no tracks are lost without their folder being removed too.
+      await transaction(() async {
+        //get all tracks that use this base folder
+        final List<TableTrack> tracksWithBaseFolder = await (select(tableTracks)..where((final $TableTracksTable tbl) => tbl.baseFolderId.equals(folder.id))).get();
+        //delete all playlist entries that use these tracks
+        await (delete(tablePlaylistTracks)..where((final $TablePlaylistTracksTable tbl) => tbl.trackId.isIn(tracksWithBaseFolder.map((final TableTrack track) => track.id)))).go();
+        //delete all tracks that use this base folder
+        await (delete(tableTracks)..where((final $TableTracksTable tbl) => tbl.baseFolderId.equals(folder.id))).go();
+        //delete the base folder
+        final int deletedFolderEntries = await (delete(tableBaseFolders)..where((final $TableBaseFoldersTable tableBaseFolders) => tableBaseFolders.id.equals(folder.id))).go();
+        success = deletedFolderEntries > 0;
+      });
     }
-    catch (_){}
+    catch (_)
+    {
+      success = false;
+    }
     return success;
   }
 
   Future<bool> deleteTrack(final MutableTrack track) async
   {
-    await (delete(tablePlaylistTracks)..where((final $TablePlaylistTracksTable tbl) => tbl.trackId.equals(track.id))).go();
-    final int trackCount = await (delete(tableTracks)..where((final $TableTracksTable tbl) => tbl.id.equals(track.id))).go();
-    return trackCount > 0;
+    try
+    {
+      return await transaction(() async {
+        await (delete(tablePlaylistTracks)..where((final $TablePlaylistTracksTable tbl) => tbl.trackId.equals(track.id))).go();
+        final int trackCount = await (delete(tableTracks)..where((final $TableTracksTable tbl) => tbl.id.equals(track.id))).go();
+        return trackCount > 0;
+      });
+    }
+    catch (_)
+    {
+      return false;
+    }
   }
 
 }

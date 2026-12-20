@@ -138,6 +138,8 @@ class AudioPlayerState
   static final ValueNotifier<double> audioPositionFactor = ValueNotifier<double>(0.0);
   static final ValueNotifier<int> duration = ValueNotifier<int>(0);
   static const Duration queryInterval = Duration(milliseconds: 500);
+  // While paused or stopped nothing moves, so VLC is asked less often. Commands still update the UI at once (see _pollSoon).
+  static const Duration idleQueryInterval = Duration(seconds: 2);
   static const Duration connectTimeout = Duration(milliseconds: 300);
   static final ValueNotifier<String> password = ValueNotifier<String>(generatePassword(length: 12));
   static final ValueNotifier<List<PlaylistEntry>> playlist = ValueNotifier<List<PlaylistEntry>>(<PlaylistEntry>[]);
@@ -154,6 +156,10 @@ class AudioPlayerState
   static bool startFailed = false;
   static Process? vlcProcess;
   static bool _pollInProgress = false;
+  static bool _polling = false;
+  // Set when a command finished during a poll: that poll's answer may be from before the command.
+  static bool _pollAgain = false;
+  static Timer? _pollTimer;
   static int _failedPolls = 0;
 
   // VLC is restarted when it stays unreachable for restartDelay after having answered before.
@@ -190,18 +196,77 @@ class AudioPlayerState
       initialized = true;
       if (result)
       {
-        Timer.periodic(queryInterval, _queryTimeout);
+        startPolling();
       }
     },);
   }
 
-  static void _queryTimeout(final Timer timer)
+  // How long to wait before asking VLC for its state again. Playing needs a moving position, and while
+  // disconnected a crash must be noticed quickly; paused or stopped, nothing changes on its own.
+  static Duration pollInterval(final PlaybackState state)
   {
-    // Skip a tick while the previous request is still running, so slow answers cannot pile up requests.
-    if (!_pollInProgress)
+    return (state == PlaybackState.playing || state == PlaybackState.disconnected) ? queryInterval : idleQueryInterval;
+  }
+
+  // Started by init(); tests start it against a fake VLC.
+  @visibleForTesting
+  static void startPolling()
+  {
+    _polling = true;
+    _schedulePoll(Duration.zero);
+  }
+
+  @visibleForTesting
+  static void stopPolling()
+  {
+    _polling = false;
+    _pollTimer?.cancel();
+    _pollTimer = null;
+  }
+
+  static void _schedulePoll(final Duration delay)
+  {
+    _pollTimer?.cancel();
+    _pollTimer = Timer(delay, _poll);
+  }
+
+  // Each poll schedules the next one only after it finished, so slow answers cannot pile up requests.
+  static Future<void> _poll() async
+  {
+    if (_pollInProgress || !_polling)
     {
-      _pollInProgress = true;
-      _getVlcState().whenComplete(() => _pollInProgress = false);
+      return;
+    }
+    _pollInProgress = true;
+    _pollAgain = false;
+    try
+    {
+      await _getVlcState();
+    }
+    finally
+    {
+      _pollInProgress = false;
+    }
+    if (_polling)
+    {
+      _schedulePoll(_pollAgain ? Duration.zero : pollInterval(playbackState.value));
+    }
+  }
+
+  // After a command, show its effect (e.g. playing after pause) without waiting for the idle interval.
+  static void _pollSoon()
+  {
+    if (!_polling)
+    {
+      return;
+    }
+    if (_pollInProgress)
+    {
+      _pollAgain = true;
+    }
+    else
+    {
+      _schedulePoll(Duration.zero);
     }
   }
 
@@ -233,6 +298,7 @@ class AudioPlayerState
   static Future<bool> _sendCommand({required final String command}) async
   {
     final _VlcResponse response = await _vlcRequest(request: "status.json?command=$command");
+    _pollSoon();
     return response.ok;
   }
 
@@ -357,7 +423,7 @@ class AudioPlayerState
   {
     try
     {
-      stdout.writeln("PASSWORD: ${password.value}");
+      // The password is shown on the System page; it isn't written to the log.
       vlcProcess = await Process.start(_vlcCommand, <String>["-I", "http", "--http-port=$httpPort", "--http-password=${password.value}"], mode: ProcessStartMode.detached);
       return true;
     }
@@ -497,9 +563,16 @@ class AudioPlayerState
     return _sendCommand(command: "pl_play");
   }
 
+  // Toggles: pauses while playing, and plays while paused or stopped.
   static Future<bool> pause() async
   {
     return _sendCommand(command: "pl_pause");
+  }
+
+  // Pauses, and does nothing if already paused.
+  static Future<bool> forcePause() async
+  {
+    return _sendCommand(command: "pl_forcepause");
   }
 
   static Future<bool> next() async
@@ -591,11 +664,10 @@ class AudioPlayerState
     return _sendCommand(command: "pl_random");
   }
 
-  // Continues the track VLC played before it stopped, at the same position and in the same play state.
-  static Future<bool> restoreState(final AudioBackendState state) async
+  // Plays [track] from the loaded playlist, starting at [position] seconds. With play false it ends up paused there.
+  static Future<bool> startTrack(final MutableTrack track, {final int position = 0, final bool play = true}) async
   {
-    final MutableTrack? track = state.currentTrack?.dbTrack;
-    if (track == null || !await selectTrack(track))
+    if (!await selectTrack(track))
     {
       return false;
     }
@@ -606,13 +678,13 @@ class AudioPlayerState
     {
       await Future<void>.delayed(const Duration(milliseconds: 250));
     }
-    if (state.position > 0)
+    if (position > 0)
     {
-      await _sendCommand(command: "seek&val=${state.position}");
+      await _sendCommand(command: "seek&val=$position");
     }
-    if (state.playbackState != PlaybackState.playing)
+    if (!play)
     {
-      await pause();
+      await forcePause();
     }
     return true;
   }
@@ -621,6 +693,7 @@ class AudioPlayerState
   {
     // Exiting or shutting down: VLC must not be restarted.
     _stopping = true;
+    stopPolling();
     if (vlcProcess != null)
     {
       bool _ = vlcProcess!.kill();
