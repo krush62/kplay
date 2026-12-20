@@ -52,28 +52,16 @@ Raspberry Pi Imager
 - delete archive `rm kplay_release.tar.gz`
 
 ### ⚙ Install Additional Tools for kplay
-| Library  | Purpose                                             |
-|----------|-----------------------------------------------------|
-| VLC      | audio backend                                       |
-| ExifTool | retrieving audio metadata                           |
-| FFMpeg   | retrieve album art                                  |
-| Sqlite   | library database                                    |
-| Chromium | displaying YouTube and YT-Music                     |
-| XOrg     | display server for showing chromium                 |
-| XTerm    | needed by startx/xinit to start with relative paths |
-- Install: `sudo apt-get install vlc exiftool ffmpeg libsqlite3-dev chromium xorg xterm`
+| Library  | Purpose                                              |
+|----------|------------------------------------------------------|
+| VLC      | audio backend                                        |
+| ExifTool | retrieving audio metadata and album art              |
+| FFMpeg   | track durations (ffprobe) where ExifTool has none    |
+| Sqlite   | library database                                     |
+- Install: `sudo apt-get install vlc exiftool ffmpeg libsqlite3-dev`
 
 ### ⚙ Set up Scripts
 - Create bin directory in home: `mkdir ~/bin`
-#### Gesture Detection for exiting Chrome
-- Install required python package: `sudo apt install python3-evdev`
-- Find touchscreen name: `python3 -m evdev.evtest`
-- copy [gesture_detect.py](example_scripts/gesture_detect.py) to ~/bin, `chmod +x ~/bin/gesture_detect.py`
-- check if the touchscreen name in script is the one detected above
-#### Switch from Chrome to Application
-- copy [switch_from_chrome.sh](example_scripts/switch_from_chrome.sh) to ~/bin, `chmod +x ~/bin/switch_from_chrome.sh`
-#### Switch from Application to Chrome
-- copy [switch_to_chrome.sh](example_scripts/switch_to_chrome.sh) to ~/bin, `chmod +x ~/bin/switch_to_chrome.sh`
 #### Startup
 - copy [startup.sh](example_scripts/startup.sh) to ~/bin, `chmod +x ~/bin/startup.sh`
 #### Configure Autostart
@@ -111,10 +99,6 @@ The energy consumption of the Raspberry Pi 4 B was measured using a cheap, littl
 | kplay (playing/paused)    | 128        | 3.1W  |
 | kplay (playing/paused)    | 5          | 2.7W  |
 | kplay (playing/paused)    | 0/off      | 2.6W  |
-| Youtube Music             | 255        | 3.8W  |
-| Youtube Music             | 128        | 3.2W  |
-| Youtube Music             | 5          | 2.8W  |
-| Youtube Music             | 0/off      | 2.7W  |
 
 ### Saving Power
 Commenting out the line `arm_boost=1` and adding `arm_freq=800` and `gpu_freq=250` to `/boot/firmware/config.txt` reduces the power consumption by ~0.25W.

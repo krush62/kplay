@@ -19,11 +19,6 @@ class _SystemPageState extends State<SystemPage>
 {
   static const double _iconSize = 64.0;
   static const double _padding = 16.0;
-  static const List<String> _chromeParametersPre = <String>["--no-sandbox", "--kiosk"];
-  static const List<String> _chromeParametersPost = <String>["--noerrdialogs", "--disable-infobars", "--disable-session-crashed-bubble"];
-  static const String _chromePathWin = "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
-  static const String _youtubeUrl = "https://youtube.com";
-  static const String _musicUrl = "https://music.youtube.com";
   static final ValueNotifier<String> _ipAddress = ValueNotifier<String>("");
 
   @override
@@ -54,32 +49,6 @@ class _SystemPageState extends State<SystemPage>
     else
     {
       await Process.start("shutdown", <String>["/s"], mode: ProcessStartMode.detached);
-    }
-  }
-
-  Future<void> _onYoutubeStart() async
-  {
-    await AudioPlayerState.pause();
-    if (Platform.isLinux)
-    {
-      exit(2);
-    }
-    else
-    {
-      await Process.start(_chromePathWin, <String>[ ..._chromeParametersPre, _youtubeUrl, ..._chromeParametersPost], mode: ProcessStartMode.detached);
-    }
-  }
-
-  Future<void> _onMusicStart() async
-  {
-    await AudioPlayerState.pause();
-    if (Platform.isLinux)
-    {
-      exit(3);
-    }
-    else
-    {
-      await Process.start(_chromePathWin, <String>[ ..._chromeParametersPre, _musicUrl, ..._chromeParametersPost], mode: ProcessStartMode.detached);
     }
   }
 
@@ -128,30 +97,6 @@ class _SystemPageState extends State<SystemPage>
         children: <Widget>[
           const Expanded(
             child: SizedBox.shrink(),
-          ),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: <Widget>[
-              SizedBox(
-                width: _padding + _iconSize,
-                height: _padding + _iconSize,
-                child: IconButton.filledTonal(
-                  onPressed: _onYoutubeStart,
-                  icon: const Icon(Icons.ondemand_video, size: _iconSize),
-                ),
-              ),
-              SizedBox(
-                width: _padding + _iconSize,
-                height: _padding + _iconSize,
-                child: IconButton.filledTonal(
-                  onPressed: _onMusicStart,
-                  icon: const Icon(Icons.music_video, size: _iconSize),
-                ),
-              ),
-            ],
-          ),
-          const Expanded(
-              child: SizedBox.shrink(),
           ),
           ValueListenableBuilder<String>(
             valueListenable: _ipAddress,

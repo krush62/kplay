@@ -8,8 +8,9 @@ kplay is a Flutter jukebox UI for a Raspberry Pi 4B, run on the device through [
 
 Target hardware and OS:
 
-- Raspberry Pi OS Lite (64-bit) with no desktop. flutter-pi draws directly to the display, and X is started only to show Chromium.
-- A Waveshare DSI LCD (C) touchscreen at 1024x600. `gesture_detect.py` and `switch_to_chrome.sh` assume that resolution.
+- Raspberry Pi OS Lite (64-bit) with no desktop and no X server. flutter-pi draws directly to the display.
+- A Waveshare DSI LCD (C) touchscreen at 1024x600.
+- The Pi runs offline. Don't add features that need internet access.
 - A HiFiBerry Digi2 Pro GPIO hat is the only audio output. Onboard and HDMI audio are disabled in `config.txt`, so VLC uses the HiFiBerry by default.
 - Setup steps are in the README.
 
@@ -49,7 +50,6 @@ The app shells out to these programs. They must be on PATH, or at the hardcoded 
 - **VLC**: the audio backend. Windows path: `C:\Program Files\VideoLAN\VLC\vlc.exe`.
 - **exiftool**: tag metadata and embedded cover art.
 - **ffprobe** (ffmpeg): fallback when exiftool gives no track duration.
-- **Chrome** (Windows only, hardcoded path): opens YouTube and YT Music.
 
 ## Architecture
 
@@ -85,11 +85,7 @@ ExifTool tag names differ by format, which is why `file_helper.dart` keeps a tag
 - **Cover art:** m4a `CoverArt`, other formats `Picture`.
 - **Duration:** mp3, m4a and flac use exiftool's `Duration#`. Ogg Vorbis and Opus use ffprobe, because exiftool reports a wrong duration for Ogg Vorbis and none for Opus. The mp3 value is exiftool's estimate when the file has no VBR header.
 
-The README's tool table says FFmpeg is for album art, but in the code FFmpeg only provides ffprobe for durations; exiftool supplies the cover art.
-
 **UI state flow (`lib/main.dart`).** A global `late AppDatabase appdb` is set in `main()`. `_KPlayState` owns the shared `ValueNotifier`s: all and favorite track lists, playlist type, current track and cover image. It passes them down to the four pages (Player, Browser/Playlist, Settings, System) chosen through a bottom `NavigationBar`. Changing the track lists or the playlist type calls `_populatePlayerPlaylist`. The cover is loaded only when the track ID changes, and a cover that arrives after the track changed again is dropped. That method waits up to 3 minutes for VLC to come up, then pushes the list to VLC, turns on shuffle, and advances and pauses. The current track is derived from VLC's `currentplid` through the poll loop, not set directly by the UI.
-
-**Exit codes as IPC (Linux/Pi).** The System page's YouTube and YT Music buttons call `exit(2)` and `exit(3)`. `example_scripts/startup.sh` checks flutter-pi's exit code and launches Chromium in kiosk mode under X. `gesture_detect.py` watches for an edge swipe and runs `switch_from_chrome.sh` to return to kplay. Keep these exit codes in sync with the script if you change them. On Windows the buttons launch Chrome directly instead.
 
 ## Code style
 
