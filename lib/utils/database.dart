@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 import 'package:path_provider/path_provider.dart';
@@ -119,9 +121,19 @@ class AppDatabase extends _$AppDatabase
     bool success = true;
 
     final List<TableTrack> existingTracks = await select(tableTracks).get();
-    final List<String> existingTrackPaths = existingTracks.map((final TableTrack track) => track.path).toList();
-    final List<String> newTrackPaths = tracks.map((final TableTracksCompanion track) => track.path.value).toList();
-    final List<TableTrack> tracksToRemove = existingTracks.where((final TableTrack existingTrack) => !newTrackPaths.contains(existingTrack.path)).toList();
+    final Set<String> existingTrackPaths = existingTracks.map((final TableTrack track) => track.path).toSet();
+    final Set<String> newTrackPaths = tracks.map((final TableTracksCompanion track) => track.path.value).toSet();
+
+    // Only remove tracks whose file is gone. A track the scan did not find can still exist
+    // (extension or recursion unticked in the settings) and must keep its favorite status.
+    final List<TableTrack> tracksToRemove = <TableTrack>[];
+    for (final TableTrack existingTrack in existingTracks)
+    {
+      if (!newTrackPaths.contains(existingTrack.path) && !await File(existingTrack.path).exists())
+      {
+        tracksToRemove.add(existingTrack);
+      }
+    }
 
     try
     {
@@ -174,10 +186,10 @@ class AppDatabase extends _$AppDatabase
         });
       }
 
-      // Update existing tracks in a batch
+      // Update existing tracks in a batch, keeping their favorite status
       await batch((final Batch batch) {
         for (final TableTracksCompanion trackToUpdate in tracksToUpdate) {
-          batch.update(tableTracks, trackToUpdate, where: (final $TableTracksTable table) => table.path.equals(trackToUpdate.path.value));
+          batch.update(tableTracks, trackToUpdate.copyWith(isFavorite: const Value<bool>.absent()), where: (final $TableTracksTable table) => table.path.equals(trackToUpdate.path.value));
         }
       });
     }

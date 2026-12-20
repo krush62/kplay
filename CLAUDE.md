@@ -54,11 +54,15 @@ Details of VLC's HTTP API that matter when changing this code:
 - `pl_random`, `pl_repeat` and `pl_loop` flip the current setting instead of setting it, so calling one twice undoes it. `status.json` reports the current `random`, `repeat` and `loop` flags; read them before sending a toggle.
 - `seek&val=` takes absolute seconds (`60`), a relative offset (`%2B10` or `-5`, since `+` must be URL-encoded) or a percentage (`50%25`).
 - `volume` ranges from 0 to 512.
-- `in_enqueue` adds media to the playlist and `in_play` plays it immediately. Media must be a URL-encoded `file:///` URL.
+- `in_enqueue` adds media to the playlist and `in_play` plays it immediately. Build media URLs with `Uri.file(path)`: `Uri.encodeFull` leaves `#` and `?` unencoded, and VLC then fails to open the file. VLC decodes an `input=` query value once and does not turn `+` into a space, so wrap the URL in `Uri.encodeComponent`, not `encodeQueryComponent`.
 
 **Database (`lib/utils/database.dart`, Drift/SQLite).** The tables are base folders, tracks, playlists and a playlist-tracks join table. A special playlist titled `"all"` is created by `databaseCheck()`, and every track belongs to it. `getAllTracks()` and `getFavoriteTracks()` query through that playlist. Favorites are an `isFavorite` column on tracks, not a separate playlist. `MutableTrack` is the app-side copy of a `TableTrack`; only `isFavorite` can change. `schemaVersion` is 1 and there are no migration steps, so a schema change breaks existing on-device DBs unless you add a migration (the DB file is currently named `kplay_db4`). `docs/db_structure.txt` is outdated and does not match the Drift tables.
 
-**Library scan (`lib/utils/file_helper.dart`).** The Settings page triggers `getAllMetaData()`. It walks each base folder for the enabled extensions (.m4a/.mp3/.ogg/.opus/.flac) and reads tags with exiftool. When tags are missing, it parses the filename (`Artist - Title (Album)`) or uses the parent folder name. `insertTracks()` then syncs the DB: it deletes tracks whose paths disappeared, inserts new ones (adding them to `"all"`), and updates existing ones by path. Cover art is not stored in the DB; it is read on demand with `exiftool -b -Picture/-coverart`.
+**Library scan (`lib/utils/file_helper.dart`).** The Settings page triggers `getAllMetaData()`. It walks each base folder for the enabled extensions (.m4a/.mp3/.ogg/.opus/.flac, in any letter case) and reads tags with exiftool. If a base folder can't be read, the scan throws a `FileSystemException` and changes nothing; unreadable subfolders are skipped. When tags are missing, it parses the filename (`Artist - Title (Album)`) or uses the parent folder name. `insertTracks()` then syncs the DB:
+
+- It removes only tracks whose file no longer exists on disk. Tracks the current scan settings skip are kept, so unticking an extension doesn't delete them.
+- It inserts new tracks and adds them to `"all"`.
+- It updates existing tracks by path without touching `isFavorite`, because the scan always builds tracks with `isFavorite: false`. Cover art is not stored in the DB; it is read on demand with `exiftool -b -Picture/-coverart`.
 
 ExifTool tag names differ by format, which is why `file_helper.dart` keeps a separate field list for each extension:
 

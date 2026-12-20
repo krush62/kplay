@@ -30,6 +30,7 @@ class _PlayerPageState extends State<PlayerPage>
   static const double favoriteHeight = 28;
   static const double padding = 8;
   late OverlayEntry _alertOverlay;
+  bool _deleteInProgress = false;
 
   @override
   void initState()
@@ -140,19 +141,45 @@ class _PlayerPageState extends State<PlayerPage>
 
   void _longPressOnTitle()
   {
-    Overlay.of(context).insert(_alertOverlay);
+    if (widget.currentTrack.value != null && !_alertOverlay.mounted)
+    {
+      Overlay.of(context).insert(_alertOverlay);
+    }
   }
 
-  void _deleteTrackAccepted()
+  Future<void> _deleteTrackAccepted() async
   {
-    _deleteTrack().then((final void _) {
-      _alertOverlay.remove();
-    },);
+    // A second tap while deleting would delete the next track, which is already playing.
+    if (_deleteInProgress)
+    {
+      return;
+    }
+    _deleteInProgress = true;
+    try
+    {
+      await _deleteTrack();
+    }
+    catch (e)
+    {
+      _showMessage("Failed to delete track!");
+    }
+    finally
+    {
+      _deleteInProgress = false;
+      if (_alertOverlay.mounted)
+      {
+        _alertOverlay.remove();
+      }
+    }
   }
 
   Future<void> _deleteTrack() async
   {
-    final MutableTrack track = widget.currentTrack.value!;
+    final MutableTrack? track = widget.currentTrack.value;
+    if (track == null)
+    {
+      return;
+    }
     await AudioPlayerState.next();
     if (await AudioPlayerState.removeTrackFromPlaylist(track))
     {
@@ -161,21 +188,31 @@ class _PlayerPageState extends State<PlayerPage>
       {
         deleteFile(path: track.path);
       }
-      else if (context.mounted)
+      else
       {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Failed to remove track from database!"),));
+        _showMessage("Failed to remove track from database!");
       }
     }
-    else if (context.mounted)
+    else
     {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Failed to remove track from playlist!"),));
+      _showMessage("Failed to remove track from playlist!");
     }
+  }
 
+  void _showMessage(final String message)
+  {
+    if (mounted)
+    {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    }
   }
 
   void _deleteTrackDeclined()
   {
-    _alertOverlay.remove();
+    if (_alertOverlay.mounted)
+    {
+      _alertOverlay.remove();
+    }
   }
 
 

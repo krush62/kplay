@@ -127,7 +127,7 @@ class _PlaylistPageState extends State<PlaylistPage>
                           subtitle: Text(widget.favoritePlaylistTracks.value[index].album, maxLines: 1,),
                           trailing: Text(formatDuration(seconds: widget.favoritePlaylistTracks.value[index].duration)),
                           leading: const Icon(Icons.music_note, size: 32,),
-                          onTap: () {widget.selectTrack(track: widget.allPlaylistTracks.value[index]);},
+                          onTap: () {widget.selectTrack(track: widget.favoritePlaylistTracks.value[index]);},
                         );
                       },
                     );

@@ -1,5 +1,6 @@
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:kplay/main.dart';
@@ -189,7 +190,7 @@ class _SettingsPageState extends State<SettingsPage>
   }
 
   
-  void _onRefresh()
+  Future<void> _onRefresh() async
   {
     final List<String> extensions = <String>[];
     if (_extensionM4a.value) extensions.add(".m4a");
@@ -198,19 +199,29 @@ class _SettingsPageState extends State<SettingsPage>
     if (_extensionOpus.value) extensions.add(".opus");
     if (_extensionFlac.value) extensions.add(".flac");
     _currentStatus.value = "Reading base folders...";
-    getAllMetaData(extensions: extensions, baseFolders: widget.baseFolderNotifier.value, recursive: _scanRecursive.value, updateLabelNotifier: _currentStatus).then((final List<TableTracksCompanion> tracks) {
-      _filesReadFromBaseFolders(tracks: tracks);
-    });
-  }
-
-  void _filesReadFromBaseFolders({required final List<TableTracksCompanion> tracks})
-  {
-    _currentStatus.value = "Updating database...";
-    appdb.insertTracks(tracks: tracks).then((final bool success) {
-
+    try
+    {
+      final List<TableTracksCompanion> tracks = await getAllMetaData(extensions: extensions, baseFolders: widget.baseFolderNotifier.value, recursive: _scanRecursive.value, updateLabelNotifier: _currentStatus);
+      _currentStatus.value = "Updating database...";
+      final bool success = await appdb.insertTracks(tracks: tracks);
+      if (!success)
+      {
+        widget.errorCallback(message: "Error: Could not update the database", seconds: 3);
+      }
       _updatePlaylists();
+    }
+    on FileSystemException catch (e)
+    {
+      widget.errorCallback(message: "Error: Could not read folder ${e.path ?? ""}", seconds: 3);
+    }
+    catch (e)
+    {
+      widget.errorCallback(message: "Error: Library refresh failed", seconds: 3);
+    }
+    finally
+    {
       _currentStatus.value = null;
-    });
+    }
   }
 
 
@@ -245,9 +256,9 @@ class _SettingsPageState extends State<SettingsPage>
   {
     _currentStatus.value = "Removing base folder...";
     appdb.deleteBaseFolder(folder).then((final bool success) {
+      _currentStatus.value = null;
       if (success)
       {
-        _currentStatus.value = null;
         _readBaseFolders();
       }
       else

@@ -185,8 +185,8 @@ class AudioPlayerState
     m3uBuffer.writeln("#EXTM3U");
     for (final MutableTrack track in playlistFromDB)
     {
-      final String urlPath = Uri.encodeFull(track.path.replaceAll("\\", "/"));
-      m3uBuffer.writeln("file:///$urlPath");
+      // Uri.file also encodes '#' and '?', which Uri.encodeFull leaves as-is (VLC then cannot open the file).
+      m3uBuffer.writeln(Uri.file(track.path).toString());
     }
     final String timestamp = DateTime.now().toIso8601String().replaceAll(':', '-');
     final String m3u8Name = "playlist_$timestamp.m3u8";
@@ -199,8 +199,9 @@ class AudioPlayerState
 
     final File file = File(fileName);
     await file.writeAsString(m3uBuffer.toString());
-    final String escapedM3uPath = Uri.encodeFull(fileName.replaceAll("\\", "/"));
-    await Process.run(_curlCommand, <String>["-u", ":${password.value}", "http://localhost:8080/requests/status.json?command=in_enqueue&input=file:///$escapedM3uPath"]);
+    // VLC URL-decodes query values once (without turning '+' into spaces), so encode the whole URI as a component.
+    final String m3uInput = Uri.encodeComponent(Uri.file(fileName).toString());
+    await Process.run(_curlCommand, <String>["-u", ":${password.value}", "http://localhost:8080/requests/status.json?command=in_enqueue&input=$m3uInput"]);
     const int waitTimeSeconds = 3;
     stdout.writeln("Waiting for VLC for $waitTimeSeconds seconds");
     await Future<void>.delayed(const Duration(seconds: waitTimeSeconds));
@@ -210,11 +211,25 @@ class AudioPlayerState
     for (int i = 0; i < 10; i++)
     {
       final ProcessResult playlistResult = await Process.run(_curlCommand, <String>["-u", ":${password.value}", "http://localhost:8080/requests/playlist.json"]);
+      Map<String, dynamic>? data;
       if (playlistResult.exitCode == 0)
       {
-        final String jsonString = playlistResult.stdout.toString();
-        final Map<String, dynamic> data = json.decode(jsonString) as Map<String, dynamic>;
+        try
+        {
+          final dynamic decoded = json.decode(playlistResult.stdout.toString());
+          if (decoded is Map<String, dynamic>)
+          {
+            data = decoded;
+          }
+        }
+        on FormatException
+        {
+          data = null;
+        }
+      }
 
+      if (data != null)
+      {
         final List<String> leafIds = <String>[];
         _collectLeafIds(data, leafIds);
         if (leafIds.length == playlistFromDB.length)

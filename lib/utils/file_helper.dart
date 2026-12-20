@@ -282,21 +282,41 @@ Future<List<TableTracksCompanion>> getAllMetaData({required final List<String> e
 }
 
 
+// Throws a FileSystemException if the base folder itself cannot be read (e.g. an unmounted drive).
+// Unreadable subfolders (e.g. lost+found) are skipped.
 Future<Set<String>> _getFileListFromFolder({required final String folder, required final bool recursive, required final List<String> extensions}) async
 {
-  final Directory dir = Directory(folder);
   final Set<String> files = <String>{};
+  final List<Directory> pendingDirs = <Directory>[Directory(folder)];
 
-  await for (final FileSystemEntity entity in dir.list(recursive: recursive, followLinks: false))
+  while (pendingDirs.isNotEmpty)
   {
-    if (entity is File)
+    final Directory dir = pendingDirs.removeLast();
+    try
     {
-      final File file = entity;
-      final String extension = p.extension(file.path);
-      if (extensions.contains(extension))
+      await for (final FileSystemEntity entity in dir.list(followLinks: false))
       {
-        files.add(file.path);
+        if (entity is File)
+        {
+          final String extension = p.extension(entity.path).toLowerCase();
+          if (extensions.contains(extension))
+          {
+            files.add(entity.path);
+          }
+        }
+        else if (recursive && entity is Directory)
+        {
+          pendingDirs.add(entity);
+        }
       }
+    }
+    on FileSystemException
+    {
+      if (dir.path == folder)
+      {
+        rethrow;
+      }
+      stdout.writeln("Skipping unreadable folder ${dir.path}");
     }
   }
 

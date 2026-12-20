@@ -165,9 +165,7 @@ class _KPlayState extends State<KPlay>
       if (playlistType.value == PlaylistType.all)
       {
         //Overlay.of(context).insert(_playlistLoadOverlay);
-        _populatePlayerPlaylist(tracks: allPlaylistTracks.value).then((_) {
-          _playlistCreationFinished();
-        },);
+        _loadPlaylist(tracks: allPlaylistTracks.value);
       }
     });
 
@@ -176,9 +174,7 @@ class _KPlayState extends State<KPlay>
       if (playlistType.value == PlaylistType.favorite)
       {
         //Overlay.of(context).insert(_playlistLoadOverlay);
-        _populatePlayerPlaylist(tracks: favoritePlaylistTracks.value).then((_) {
-          _playlistCreationFinished();
-        },);
+        _loadPlaylist(tracks: favoritePlaylistTracks.value);
       }
     });
 
@@ -186,16 +182,12 @@ class _KPlayState extends State<KPlay>
       if (playlistType.value == PlaylistType.all)
       {
         //Overlay.of(context).insert(_playlistLoadOverlay);
-        _populatePlayerPlaylist(tracks: allPlaylistTracks.value).then((_) {
-          _playlistCreationFinished();
-        },);
+        _loadPlaylist(tracks: allPlaylistTracks.value);
       }
       else if (playlistType.value == PlaylistType.favorite)
       {
         //Overlay.of(context).insert(_playlistLoadOverlay);
-        _populatePlayerPlaylist(tracks: favoritePlaylistTracks.value).then((_) {
-          _playlistCreationFinished();
-        },);
+        _loadPlaylist(tracks: favoritePlaylistTracks.value);
       }
     },);
 
@@ -230,6 +222,23 @@ class _KPlayState extends State<KPlay>
   {
     allPlaylistTracks.value = allTracks;
     favoritePlaylistTracks.value = favoriteTracks;
+  }
+
+  // Always closes the loading overlay, also when loading the playlist into VLC fails.
+  Future<void> _loadPlaylist({required final List<MutableTrack> tracks}) async
+  {
+    try
+    {
+      await _populatePlayerPlaylist(tracks: tracks);
+    }
+    catch (e)
+    {
+      showSnackbarMessage(message: "Could not load the playlist into the audio player!", seconds: 3);
+    }
+    finally
+    {
+      _playlistCreationFinished();
+    }
   }
 
   void _playlistCreationFinished()
@@ -287,7 +296,10 @@ class _KPlayState extends State<KPlay>
 
     if (!isSame)
     {
-      Overlay.of(context).insert(_playlistLoadOverlay);
+      if (!_playlistLoadOverlay.mounted)
+      {
+        Overlay.of(context).insert(_playlistLoadOverlay);
+      }
       final DateTime targetTime = DateTime.now().add(_waitTimeForAudioPlayer);
       while (DateTime.now().isBefore(targetTime) && (!AudioPlayerState.initialized || AudioPlayerState.playbackState.value == PlaybackState.disconnected))
       {
