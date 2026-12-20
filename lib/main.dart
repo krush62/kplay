@@ -196,12 +196,28 @@ class _KPlayState extends State<KPlay>
     _audioBackendEvents = AudioPlayerState.events.listen(_onAudioBackendEvent);
 
     AudioPlayerState.audioBackendState.addListener(() {
-      if (AudioPlayerState.audioBackendState.value.currentTrack != null && currentTrack.value != AudioPlayerState.audioBackendState.value.currentTrack!.dbTrack)
+      final MutableTrack? playingTrack = AudioPlayerState.audioBackendState.value.currentTrack?.dbTrack;
+      if (playingTrack != null && currentTrack.value != playingTrack)
       {
-        currentTrack.value = AudioPlayerState.audioBackendState.value.currentTrack!.dbTrack;
-        getImageForTrack(path: currentTrack.value!.path).then((final Uint8List? data) {imageData.value = data;});
+        // Also a new object for the same track (e.g. after the track list was reloaded); its cover is already shown.
+        final bool trackChanged = currentTrack.value?.id != playingTrack.id;
+        currentTrack.value = playingTrack;
+        if (trackChanged)
+        {
+          _loadCover(playingTrack);
+        }
       }
     },);
+  }
+
+  Future<void> _loadCover(final MutableTrack track) async
+  {
+    final Uint8List? data = await getImageForTrack(path: track.path);
+    // When skipping quickly, an older track's cover can arrive after the current one's: only show the current track's cover.
+    if (currentTrack.value?.id == track.id)
+    {
+      imageData.value = data;
+    }
   }
 
   @override

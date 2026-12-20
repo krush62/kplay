@@ -18,6 +18,17 @@ enum PlaybackState
   disconnected
 }
 
+// The answer to a request to VLC's HTTP interface. ok is false if VLC could not be reached,
+// did not answer in time, or answered with an HTTP error (e.g. 401 for a wrong password).
+class _VlcResponse
+{
+  final bool ok;
+  final String body;
+
+  const _VlcResponse({required this.ok, required this.body});
+  const _VlcResponse.failed() : ok = false, body = "";
+}
+
 // Sent on AudioPlayerState.events when VLC stopped answering and was restarted, or could not be.
 enum AudioBackendEvent
 {
@@ -127,13 +138,17 @@ class AudioPlayerState
   static final ValueNotifier<double> audioPositionFactor = ValueNotifier<double>(0.0);
   static final ValueNotifier<int> duration = ValueNotifier<int>(0);
   static const Duration queryInterval = Duration(milliseconds: 500);
-  static const double curlTimeout = 0.3;
+  static const Duration connectTimeout = Duration(milliseconds: 300);
   static final ValueNotifier<String> password = ValueNotifier<String>(generatePassword(length: 12));
   static final ValueNotifier<List<PlaylistEntry>> playlist = ValueNotifier<List<PlaylistEntry>>(<PlaylistEntry>[]);
-  static final String _curlCommand = Platform.isWindows ? "curl.exe" : "curl";
   static final String _vlcCommand = Platform.isWindows ? "C:\\Program Files\\VideoLAN\\VLC\\vlc.exe" : "vlc";
-  static const double pollMaxTime = 2.0;
-  static const double commandMaxTime = 30.0;
+  static const Duration pollMaxTime = Duration(seconds: 2);
+  static const Duration commandMaxTime = Duration(seconds: 30);
+  // Port of VLC's HTTP interface. Only changed by tests.
+  @visibleForTesting
+  static int httpPort = 8080;
+  // One client for all requests, so polling reuses its connection instead of starting a process twice a second.
+  static final HttpClient _httpClient = HttpClient()..connectionTimeout = connectTimeout;
   static const int failedPollsUntilDisconnected = 3;
   static bool initialized = false;
   static bool startFailed = false;
@@ -182,7 +197,7 @@ class AudioPlayerState
 
   static void _queryTimeout(final Timer timer)
   {
-    // Skip a tick while the previous request is still running, so slow answers can't pile up curl processes.
+    // Skip a tick while the previous request is still running, so slow answers cannot pile up requests.
     if (!_pollInProgress)
     {
       _pollInProgress = true;
@@ -190,22 +205,41 @@ class AudioPlayerState
     }
   }
 
-  // Runs curl against VLC's HTTP interface. --fail makes HTTP errors (e.g. 401) return a non-zero exit code.
-  static Future<ProcessResult> _vlcRequest({required final String request, final double connectTimeout = curlTimeout, final double maxTime = commandMaxTime})
+  // Sends a request to VLC's HTTP interface. [request] is the part after /requests/, already URL-encoded.
+  static Future<_VlcResponse> _vlcRequest({required final String request, final Duration maxTime = commandMaxTime}) async
   {
-    return Process.run(_curlCommand, <String>["--fail", "--connect-timeout", "$connectTimeout", "--max-time", "$maxTime", "-u", ":${password.value}", "http://localhost:8080/requests/$request"]);
+    final DateTime deadline = DateTime.now().add(maxTime);
+    HttpClientRequest? httpRequest;
+    try
+    {
+      httpRequest = await _httpClient.getUrl(Uri.parse("http://localhost:$httpPort/requests/$request")).timeout(maxTime);
+      httpRequest.headers.set(HttpHeaders.authorizationHeader, "Basic ${base64.encode(utf8.encode(":${password.value}"))}");
+      final HttpClientResponse response = await httpRequest.close().timeout(deadline.difference(DateTime.now()));
+      final String body = await response.transform(const Utf8Decoder(allowMalformed: true)).join().timeout(deadline.difference(DateTime.now()));
+      return _VlcResponse(ok: response.statusCode >= 200 && response.statusCode < 300, body: body);
+    }
+    on TimeoutException
+    {
+      httpRequest?.abort();
+      return const _VlcResponse.failed();
+    }
+    on IOException
+    {
+      // Connection refused or reset, e.g. while VLC is starting or after it crashed.
+      return const _VlcResponse.failed();
+    }
   }
 
   static Future<bool> _sendCommand({required final String command}) async
   {
-    final ProcessResult result = await _vlcRequest(request: "status.json?command=$command");
-    return (result.exitCode == 0);
+    final _VlcResponse response = await _vlcRequest(request: "status.json?command=$command");
+    return response.ok;
   }
 
   static Future<void> _getVlcState() async
   {
-    final ProcessResult curlResult = await _vlcRequest(request: "status.json", maxTime: pollMaxTime);
-    if (curlResult.exitCode == 0)
+    final _VlcResponse response = await _vlcRequest(request: "status.json", maxTime: pollMaxTime);
+    if (response.ok)
     {
       if (_failedPolls >= failedPollsUntilDisconnected)
       {
@@ -214,7 +248,7 @@ class AudioPlayerState
       _failedPolls = 0;
       _connectedSinceStart = true;
       _disconnectedSince = null;
-      audioBackendState.value = AudioBackendState.fromJson(curlResult.stdout.toString(), playlist.value);
+      audioBackendState.value = AudioBackendState.fromJson(response.body, playlist.value);
       playbackState.value = audioBackendState.value.playbackState;
       audioPositionFactor.value = audioBackendState.value.positionFactor;
       duration.value = audioBackendState.value.duration;
@@ -225,7 +259,7 @@ class AudioPlayerState
       // A single slow answer is tolerated; after several failed polls in a row VLC is treated as gone.
       if (_failedPolls == failedPollsUntilDisconnected)
       {
-        stdout.writeln("Could not retrieve VLC state (curl exit code ${curlResult.exitCode}), marking as disconnected");
+        stdout.writeln("Could not retrieve VLC state, marking as disconnected");
         _lastConnectedState = audioBackendState.value;
         _disconnectedSince = DateTime.now();
         audioBackendState.value = AudioBackendState.empty();
@@ -324,7 +358,7 @@ class AudioPlayerState
     try
     {
       stdout.writeln("PASSWORD: ${password.value}");
-      vlcProcess = await Process.start(_vlcCommand, <String>["-I", "http", "--http-password=${password.value}"], mode: ProcessStartMode.detached);
+      vlcProcess = await Process.start(_vlcCommand, <String>["-I", "http", "--http-port=$httpPort", "--http-password=${password.value}"], mode: ProcessStartMode.detached);
       return true;
     }
     catch(_)
@@ -374,13 +408,13 @@ class AudioPlayerState
 
     for (int i = 0; i < 10; i++)
     {
-      final ProcessResult playlistResult = await _vlcRequest(request: "playlist.json");
+      final _VlcResponse playlistResponse = await _vlcRequest(request: "playlist.json");
       Map<String, dynamic>? data;
-      if (playlistResult.exitCode == 0)
+      if (playlistResponse.ok)
       {
         try
         {
-          final dynamic decoded = json.decode(playlistResult.stdout.toString());
+          final dynamic decoded = json.decode(playlistResponse.body);
           if (decoded is Map<String, dynamic>)
           {
             data = decoded;
@@ -525,8 +559,8 @@ class AudioPlayerState
   // pl_random toggles VLC's random mode, so only send it when the current state differs.
   static Future<bool> shuffle(final bool enabled) async
   {
-    final ProcessResult statusResult = await _vlcRequest(request: "status.json");
-    if (statusResult.exitCode != 0)
+    final _VlcResponse statusResponse = await _vlcRequest(request: "status.json");
+    if (!statusResponse.ok)
     {
       return false;
     }
@@ -534,7 +568,7 @@ class AudioPlayerState
     final bool isRandom;
     try
     {
-      final dynamic decoded = json.decode(statusResult.stdout.toString());
+      final dynamic decoded = json.decode(statusResponse.body);
       if (decoded is Map<String, dynamic> && decoded["random"] is bool)
       {
         isRandom = decoded["random"] as bool;

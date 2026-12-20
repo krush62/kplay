@@ -9,6 +9,10 @@ part 'database.g.dart';
 
 
 //AFTER UPDATE, RUN "dart run build_runner build"
+//A CHANGED TABLE ALSO NEEDS A NEW schemaVersion AND A STEP IN migration.onUpgrade
+
+// A file's modification time (ms since epoch) and size, to skip unchanged files when scanning.
+typedef FileStamp = ({int modified, int size});
 
 class MutableTrack
 {
@@ -46,12 +50,24 @@ class TableTracks extends Table
   IntColumn get pubYear => integer()();
   IntColumn get duration => integer()();
   BoolColumn get isFavorite => boolean()();
+  // Added in schema version 2. 0 means unknown, so the next scan reads the file again.
+  IntColumn get fileModified => integer().withDefault(const Constant<int>(0))();
+  IntColumn get fileSize => integer().withDefault(const Constant<int>(0))();
 }
 
 class TablePlaylists extends Table
 {
   IntColumn get id => integer().autoIncrement()();
   TextColumn get title => text().unique()();
+}
+
+// Key-value app settings, e.g. the scan options. Added in schema version 2.
+class TableSettings extends Table
+{
+  TextColumn get name => text()();
+  TextColumn get value => text()();
+  @override
+  Set<Column<Object>> get primaryKey => <Column<Object>>{name};
 }
 
 class TablePlaylistTracks extends Table
@@ -63,13 +79,13 @@ class TablePlaylistTracks extends Table
 }
 
 
-@DriftDatabase(tables: <Type>[TableBaseFolders, TableTracks, TablePlaylists, TablePlaylistTracks])
+@DriftDatabase(tables: <Type>[TableBaseFolders, TableTracks, TablePlaylists, TablePlaylistTracks, TableSettings])
 class AppDatabase extends _$AppDatabase
 {
   AppDatabase([final QueryExecutor? executor]) : super(executor ?? _openConnection());
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
 
   static QueryExecutor _openConnection() {
@@ -85,6 +101,17 @@ class AppDatabase extends _$AppDatabase
   @override
   MigrationStrategy get migration {
     return MigrationStrategy(
+        onCreate: (final Migrator m) async {
+          await m.createAll();
+        },
+        onUpgrade: (final Migrator m, final int from, final int to) async {
+          if (from < 2)
+          {
+            await m.addColumn(tableTracks, tableTracks.fileModified);
+            await m.addColumn(tableTracks, tableTracks.fileSize);
+            await m.createTable(tableSettings);
+          }
+        },
         beforeOpen: (final OpeningDetails details) async {
           await customStatement('PRAGMA foreign_keys = ON');
         },
@@ -196,6 +223,25 @@ class AppDatabase extends _$AppDatabase
     }
 
     return success;
+  }
+
+  Future<Map<String, FileStamp>> getFileStamps() async
+  {
+    final List<TableTrack> tracks = await select(tableTracks).get();
+    return <String, FileStamp>{
+      for (final TableTrack track in tracks) track.path: (modified: track.fileModified, size: track.fileSize),
+    };
+  }
+
+  Future<String?> getSetting(final String name) async
+  {
+    final TableSetting? setting = await (select(tableSettings)..where((final $TableSettingsTable table) => table.name.equals(name))).getSingleOrNull();
+    return setting?.value;
+  }
+
+  Future<void> setSetting(final String name, final String value) async
+  {
+    await into(tableSettings).insertOnConflictUpdate(TableSettingsCompanion.insert(name: name, value: value));
   }
 
   Future<TableTrack?> toggleFavorite(final int trackId, final bool currentFavoriteValue) async

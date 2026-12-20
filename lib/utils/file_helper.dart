@@ -2,7 +2,10 @@
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
+
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:kplay/utils/database.dart';
 import 'package:kplay/utils/helpers.dart';
@@ -100,190 +103,221 @@ Future<Uint8List?> getImageForTrack({required final String path}) async
 
 }
 
-Future<ExtendedTrackInfo?> getExifInfo({required final String path}) async
+// The tags exiftool reads for one audio format. Where a list has several tags, the first one present wins.
+class _FormatTags
 {
-  final String extension = p.extension(path).toLowerCase();
+  final List<String> albumArtist;
+  final List<String> year;
+  // exiftool's Duration is exact for these formats. For Ogg Vorbis it is wrong and Opus has none, so those use ffprobe.
+  final bool durationFromExiftool;
 
-  const int albumIndex = 0;
-  const int titleIndex = 1;
-  const int artistIndex = 2;
-  const int albumArtistIndex = 3;
-  const int yearIndex = 4;
-  const int durationIndex = 5;
-
-  final List<String> mp3Fields = List<String>.filled(6, "");
-  final List<String> m4aFields = List<String>.filled(6, "");
-  final List<String> oggFields = List<String>.filled(5, "");
-
-  mp3Fields[albumIndex] = "-album";
-  mp3Fields[titleIndex] = "-title";
-  mp3Fields[artistIndex] = "-artist";
-  mp3Fields[albumArtistIndex] = "-band";
-  mp3Fields[yearIndex] = "-year";
-  mp3Fields[durationIndex] = "-duration";
-
-  m4aFields[albumIndex] = "-album";
-  m4aFields[titleIndex] = "-title";
-  m4aFields[artistIndex] = "-artist";
-  m4aFields[albumArtistIndex] = "-albumartist";
-  m4aFields[yearIndex] = "-contentcreatedate";
-  m4aFields[durationIndex] = "-duration";
-
-  oggFields[albumIndex] = "-album";
-  oggFields[titleIndex] = "-title";
-  oggFields[artistIndex] = "-artist";
-  oggFields[albumArtistIndex] = "-albumartist";
-  oggFields[yearIndex] = "-date";
-
-  final Map<String, List<String>>
-  extensionMap = <String, List<String>>
-  {
-    ".mp3": mp3Fields,
-    ".m4a": m4aFields,
-    ".ogg": oggFields,
-    ".opus": oggFields,
-    ".flac": oggFields,
-  };
-
-  if (extensionMap.containsKey(extension))
-  {
-    final List<String> infoFields = extensionMap[extension]!;
-    final ExtendedTrackInfo extInfo = ExtendedTrackInfo();
-
-    try
-    {
-      final ProcessResult exifToolResult = await Process.run('exiftool', <String>[...infoFields, '-s2', path]);
-      if (exifToolResult.exitCode == 0)
-      {
-        final String resultString = exifToolResult.stdout.toString();
-        const LineSplitter ls = LineSplitter();
-        final List<String> resultList = ls.convert(resultString);
-        int infoStartIndex = 0;
-        for (final String resultEntry in resultList)
-        {
-          for (int i = infoStartIndex; i < infoFields.length; i++)
-          {
-            if (resultEntry.toLowerCase().startsWith(infoFields[i].substring(1)))
-            {
-              final String data = resultEntry.substring(infoFields[i].length + 1).trim();
-              if (i == albumIndex) {extInfo.album = data;}
-              else if (i == titleIndex) {extInfo.title = data;}
-              else if (i == artistIndex) {extInfo.artist = data;}
-              else if (i == albumArtistIndex) {extInfo.albumArtist = data;}
-              else if (i == yearIndex)
-              {
-                final int? parseResult = int.tryParse(data);
-                if (parseResult != null) extInfo.pubYear = parseResult;
-              }
-              else if (i == durationIndex)
-              {
-                final RegExp timeRegex = RegExp(r'(\d+):(\d+):(\d+)');
-                final RegExpMatch? match = timeRegex.firstMatch(data);
-                if (match != null)
-                {
-                  final int hours = int.parse(match.group(1)!);
-                  final int minutes = int.parse(match.group(2)!);
-                  final int seconds = int.parse(match.group(3)!);
-                  final int totalSeconds = hours * 3600 + minutes * 60 + seconds;
-                  extInfo.duration = totalSeconds;
-                }
-              }
-              infoStartIndex = i + 1;
-              break;
-            }
-          }
-        }
-      }
-    }
-    catch (e)
-    {
-      return null;
-    }
-
-    //get duration
-    if (extInfo.duration == null)
-    {
-      try
-      {
-        final ProcessResult ffProbeResult = await Process.run('ffprobe', <String>['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', path]);
-        if (ffProbeResult.exitCode == 0) {
-          final double? parsed = double.tryParse(ffProbeResult.stdout.toString().trim());
-          if (parsed != null) {
-            extInfo.duration = parsed.toInt();
-          }
-          else
-          {
-            throw Exception();
-          }
-        }
-      }
-      catch (e)
-      {
-        extInfo.duration = 0;
-        stdout.writeln("Could not determine duration for file $path");
-        //return null;
-      }
-    }
-
-    return extInfo;
-  }
-  else
-  {
-    return null;
-  }
+  const _FormatTags({required this.albumArtist, required this.year, required this.durationFromExiftool});
 }
 
+const Map<String, _FormatTags> _formatTags = <String, _FormatTags>{
+  ".mp3": _FormatTags(albumArtist: <String>["Band"], year: <String>["Year", "RecordingTime"], durationFromExiftool: true),
+  ".m4a": _FormatTags(albumArtist: <String>["AlbumArtist"], year: <String>["ContentCreateDate"], durationFromExiftool: true),
+  ".ogg": _FormatTags(albumArtist: <String>["AlbumArtist"], year: <String>["Date"], durationFromExiftool: false),
+  ".opus": _FormatTags(albumArtist: <String>["AlbumArtist"], year: <String>["Date"], durationFromExiftool: false),
+  ".flac": _FormatTags(albumArtist: <String>["AlbumArtist"], year: <String>["Date"], durationFromExiftool: true),
+};
 
-Future<List<TableTracksCompanion>> getAllMetaData({required final List<String> extensions, required  final List<TableBaseFolder> baseFolders, required final bool recursive, required final ValueNotifier<String?> updateLabelNotifier}) async
+const List<String> _exiftoolTags = <String>["Title", "Artist", "Album", "Band", "AlbumArtist", "Year", "RecordingTime", "ContentCreateDate", "Date"];
+
+// Files per exiftool run: few enough to show progress, many enough that starting exiftool doesn't dominate.
+const int _exiftoolChunkSize = 200;
+
+// Turns the tags exiftool read for a file (names in lower case) into track info. Tags the file's format
+// doesn't use are ignored, and blank values count as missing.
+@visibleForTesting
+ExtendedTrackInfo trackInfoFromTags({required final String path, required final Map<String, String> tags})
 {
-  final List<TableTracksCompanion> tracks = <TableTracksCompanion>[];
-  // Base folders added before overlapping ones were rejected can contain the same file twice.
-  final Set<String> scannedPaths = <String>{};
+  final ExtendedTrackInfo info = ExtendedTrackInfo();
+  final _FormatTags? format = _formatTags[p.extension(path).toLowerCase()];
+  if (format == null)
+  {
+    return info;
+  }
+
+  String? firstTag(final List<String> names)
+  {
+    for (final String name in names)
+    {
+      final String? value = tags[name.toLowerCase()]?.trim();
+      if (value != null && value.isNotEmpty)
+      {
+        return value;
+      }
+    }
+    return null;
+  }
+
+  info.title = firstTag(<String>["Title"]);
+  info.artist = firstTag(<String>["Artist"]);
+  info.album = firstTag(<String>["Album"]);
+  info.albumArtist = firstTag(format.albumArtist);
+  // Dates come as "2019", "2019:05:01" or "2019-05-01T07:00:00Z"; the year is the first four digits.
+  final String? year = firstTag(format.year);
+  if (year != null)
+  {
+    final RegExpMatch? match = RegExp(r'\d{4}').firstMatch(year);
+    if (match != null)
+    {
+      info.pubYear = int.parse(match.group(0)!);
+    }
+  }
+  if (format.durationFromExiftool)
+  {
+    // Requested as Duration# (seconds as a number) instead of the formatted "0:03:25", which is rounded too.
+    info.duration = double.tryParse(firstTag(<String>["Duration"]) ?? "")?.round();
+  }
+  return info;
+}
+
+// Reads the tags of many files with a single exiftool run. Returns the tags (names in lower case) per path;
+// files exiftool can't read get no entry, and without exiftool the result is empty.
+Future<Map<String, Map<String, String>>> _readTags(final List<String> paths) async
+{
+  final Map<String, Map<String, String>> tagsByPath = <String, Map<String, String>>{};
+  // exiftool reports the paths with '/' on Windows, so match them normalized.
+  final Map<String, String> pathByNormalized = <String, String>{
+    for (final String path in paths) p.normalize(path): path,
+  };
+  try
+  {
+    // The file list goes through stdin ("-@ -"): no command line length limit, and with
+    // "-charset filename=utf8" names with non-ASCII characters also work on Windows.
+    // JSONQ quotes all values, so a title like "1.50" isn't turned into the number 1.5.
+    final Process process = await Process.start("exiftool", <String>[
+      "-json", "-api", "StructFormat=JSONQ", "-charset", "filename=utf8",
+      for (final String tag in _exiftoolTags) "-$tag",
+      "-Duration#",
+      "-@", "-",
+    ],);
+    final Future<String> output = process.stdout.transform(const Utf8Decoder(allowMalformed: true)).join();
+    final Future<void> errors = process.stderr.drain<void>();
+    process.stdin.add(utf8.encode(paths.join("\n")));
+    await process.stdin.close();
+    final String json = await output;
+    await errors;
+    // exiftool exits with 1 if some files could not be read, but still prints the others.
+    await process.exitCode;
+
+    final dynamic decoded = jsonDecode(json.isEmpty ? "[]" : json);
+    if (decoded is List<dynamic>)
+    {
+      for (final dynamic entry in decoded)
+      {
+        if (entry is Map<String, dynamic> && entry["SourceFile"] is String)
+        {
+          final String? path = pathByNormalized[p.normalize(entry["SourceFile"] as String)];
+          if (path != null)
+          {
+            tagsByPath[path] = <String, String>{
+              for (final MapEntry<String, dynamic> tag in entry.entries)
+                if (tag.key != "SourceFile") tag.key.toLowerCase(): tag.value.toString(),
+            };
+          }
+        }
+      }
+    }
+  }
+  on ProcessException
+  {
+    stdout.writeln("exiftool could not be started, using file names only");
+  }
+  on FormatException
+  {
+    stdout.writeln("Could not read the exiftool output");
+  }
+  return tagsByPath;
+}
+
+Future<int?> _readDurationWithFfprobe(final String path) async
+{
+  try
+  {
+    final ProcessResult ffProbeResult = await Process.run("ffprobe", <String>["-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", path]);
+    if (ffProbeResult.exitCode == 0)
+    {
+      return double.tryParse(ffProbeResult.stdout.toString().trim())?.toInt();
+    }
+  }
+  on ProcessException
+  {
+    // ffprobe is not installed.
+  }
+  return null;
+}
+
+// Scans the base folders and reads the tags of new and changed files. A file whose size and modification
+// time match its entry in [knownFiles] is skipped and not part of the result.
+Future<List<TableTracksCompanion>> getAllMetaData({required final List<String> extensions, required  final List<TableBaseFolder> baseFolders, required final bool recursive, required final ValueNotifier<String?> updateLabelNotifier, final Map<String, FileStamp> knownFiles = const <String, FileStamp>{}}) async
+{
+  final List<String> pathsToRead = <String>[];
+  final Map<String, int> baseFolderIds = <String, int>{};
+  final Map<String, FileStamp> stamps = <String, FileStamp>{};
   for (final TableBaseFolder baseFolder in baseFolders)
   {
+    updateLabelNotifier.value = 'Looking for changes: "${truncateFront(text: baseFolder.title, maxChars: 64)}"';
     final Set<String> paths = await _getFileListFromFolder(folder: baseFolder.title, recursive: recursive, extensions: extensions);
     for (final String path in paths)
     {
-      if (!scannedPaths.add(path))
+      // Base folders added before overlapping ones were rejected can contain the same file twice.
+      if (baseFolderIds.containsKey(path))
       {
         continue;
       }
-      updateLabelNotifier.value = 'Scanning: " ${truncateFront(text: path, maxChars: 64)}"';
-      TableTracksCompanion? track;
+      final FileStat stat = await File(path).stat();
+      if (stat.type == FileSystemEntityType.notFound)
+      {
+        continue;
+      }
+      final FileStamp stamp = (modified: stat.modified.millisecondsSinceEpoch, size: stat.size);
+      baseFolderIds[path] = baseFolder.id;
+      if (knownFiles[path] != stamp)
+      {
+        pathsToRead.add(path);
+        stamps[path] = stamp;
+      }
+    }
+  }
+
+  final List<TableTracksCompanion> tracks = <TableTracksCompanion>[];
+  for (int chunkStart = 0; chunkStart < pathsToRead.length; chunkStart += _exiftoolChunkSize)
+  {
+    updateLabelNotifier.value = "Reading tags: $chunkStart / ${pathsToRead.length} files";
+    final List<String> chunk = pathsToRead.sublist(chunkStart, min(chunkStart + _exiftoolChunkSize, pathsToRead.length));
+    final Map<String, Map<String, String>> tagsByPath = await _readTags(chunk);
+    for (final String path in chunk)
+    {
       final SimpleTrackInfo trackInfo = _extractTrackInfo(path);
-
-      final ExtendedTrackInfo? exTrack = await getExifInfo(path: path);
-      if (exTrack != null)
+      final ExtendedTrackInfo exTrack = trackInfoFromTags(path: path, tags: tagsByPath[path] ?? <String, String>{});
+      int? duration = exTrack.duration;
+      if (duration == null)
       {
-        final String album = exTrack.album ?? trackInfo.album;
-        track = TableTracksCompanion.insert(
-          baseFolderId: baseFolder.id,
-          title: exTrack.title ?? trackInfo.title,
-          artist: exTrack.artist ?? trackInfo.artist,
-          album: album,
-          albumArtist: exTrack.albumArtist ?? "$album Team",
-          path: path,
-          pubYear: exTrack.pubYear ?? 1970,
-          duration: exTrack.duration ?? 0,
-          isFavorite: false,
-        );
+        updateLabelNotifier.value = 'Reading duration: "${truncateFront(text: path, maxChars: 64)}"';
+        duration = await _readDurationWithFfprobe(path);
+        if (duration == null)
+        {
+          stdout.writeln("Could not determine duration for file $path");
+        }
       }
-      else
-      {
-        track = TableTracksCompanion.insert(
-          baseFolderId: baseFolder.id,
-          title: trackInfo.title,
-          artist: trackInfo.artist,
-          album: trackInfo.album,
-          albumArtist: "${trackInfo.album} Team",
-          path: path,
-          pubYear: 1970,
-          duration: 0,
-          isFavorite: false,
-        );
-      }
-
-      tracks.add(track);
+      final String album = exTrack.album ?? trackInfo.album;
+      final FileStamp stamp = stamps[path]!;
+      tracks.add(TableTracksCompanion.insert(
+        baseFolderId: baseFolderIds[path]!,
+        title: exTrack.title ?? trackInfo.title,
+        artist: exTrack.artist ?? trackInfo.artist,
+        album: album,
+        albumArtist: exTrack.albumArtist ?? "$album Team",
+        path: path,
+        pubYear: exTrack.pubYear ?? 1970,
+        duration: duration ?? 0,
+        isFavorite: false,
+        fileModified: Value<int>(stamp.modified),
+        fileSize: Value<int>(stamp.size),
+      ),);
     }
   }
   return tracks;

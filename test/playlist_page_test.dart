@@ -6,7 +6,7 @@ import 'package:kplay/utils/database.dart';
 
 MutableTrack _track(final int id, {final bool isFavorite = false})
 {
-  return MutableTrack.fromTableTrack(TableTrack(id: id, baseFolderId: 1, path: '/music/$id.mp3', title: 'Title $id', album: 'Album', artist: 'Artist', albumArtist: 'Album Artist', pubYear: 2000, duration: 20, isFavorite: isFavorite));
+  return MutableTrack.fromTableTrack(TableTrack(id: id, baseFolderId: 1, path: '/music/$id.mp3', title: 'Title $id', album: 'Album', artist: 'Artist', albumArtist: 'Album Artist', pubYear: 2000, duration: 20, isFavorite: isFavorite, fileModified: 0, fileSize: 0));
 }
 
 void main()

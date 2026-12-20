@@ -36,6 +36,15 @@ class _SettingsPageState extends State<SettingsPage>
   final ValueNotifier<bool> _extensionOpus = ValueNotifier<bool>(true);
   final ValueNotifier<bool> _extensionFlac = ValueNotifier<bool>(true);
   final ValueNotifier<bool> _scanRecursive = ValueNotifier<bool>(true);
+  late final Map<String, ValueNotifier<bool>> _extensions = <String, ValueNotifier<bool>>{
+    ".flac": _extensionFlac,
+    ".m4a": _extensionM4a,
+    ".mp3": _extensionMp3,
+    ".ogg": _extensionOgg,
+    ".opus": _extensionOpus,
+  };
+  static const String _settingExtensions = "scan.extensions";
+  static const String _settingRecursive = "scan.recursive";
   bool _minimumOverlayTimerRunning = false;
 
   late OverlayEntry _alertOverlay;
@@ -114,6 +123,52 @@ class _SettingsPageState extends State<SettingsPage>
     _currentStatus.addListener(_statusChange);
     _loadingDialogIsVisible.addListener(_loadingDialogIsVisibleChange);
     _readBaseFolders();
+    _loadScanSettings();
+  }
+
+  // The scan options are stored in the database, so they keep their values between visits and restarts.
+  Future<void> _loadScanSettings() async
+  {
+    try
+    {
+      final String? extensions = await appdb.getSetting(_settingExtensions);
+      final String? recursive = await appdb.getSetting(_settingRecursive);
+      if (extensions != null)
+      {
+        final Set<String> enabledExtensions = extensions.split(",").toSet();
+        for (final MapEntry<String, ValueNotifier<bool>> extension in _extensions.entries)
+        {
+          extension.value.value = enabledExtensions.contains(extension.key);
+        }
+      }
+      if (recursive != null)
+      {
+        _scanRecursive.value = (recursive == "true");
+      }
+    }
+    catch (_)
+    {
+      widget.errorCallback(message: "Error: Could not load the scan settings", seconds: 3);
+    }
+    // Save only changes the user makes, not the values loaded above.
+    for (final ValueNotifier<bool> option in <ValueNotifier<bool>>[..._extensions.values, _scanRecursive])
+    {
+      option.addListener(_saveScanSettings);
+    }
+  }
+
+  Future<void> _saveScanSettings() async
+  {
+    final String extensions = _extensions.entries.where((final MapEntry<String, ValueNotifier<bool>> extension) => extension.value.value).map((final MapEntry<String, ValueNotifier<bool>> extension) => extension.key).join(",");
+    try
+    {
+      await appdb.setSetting(_settingExtensions, extensions);
+      await appdb.setSetting(_settingRecursive, _scanRecursive.value.toString());
+    }
+    catch (_)
+    {
+      widget.errorCallback(message: "Error: Could not save the scan settings", seconds: 3);
+    }
   }
 
   void _statusChange()
@@ -192,16 +247,13 @@ class _SettingsPageState extends State<SettingsPage>
   
   Future<void> _onRefresh() async
   {
-    final List<String> extensions = <String>[];
-    if (_extensionM4a.value) extensions.add(".m4a");
-    if (_extensionOgg.value) extensions.add(".ogg");
-    if (_extensionMp3.value) extensions.add(".mp3");
-    if (_extensionOpus.value) extensions.add(".opus");
-    if (_extensionFlac.value) extensions.add(".flac");
+    final List<String> extensions = _extensions.entries.where((final MapEntry<String, ValueNotifier<bool>> extension) => extension.value.value).map((final MapEntry<String, ValueNotifier<bool>> extension) => extension.key).toList();
     _currentStatus.value = "Reading base folders...";
     try
     {
-      final List<TableTracksCompanion> tracks = await getAllMetaData(extensions: extensions, baseFolders: widget.baseFolderNotifier.value, recursive: _scanRecursive.value, updateLabelNotifier: _currentStatus);
+      // Files that haven't changed since the last scan are skipped.
+      final Map<String, FileStamp> knownFiles = await appdb.getFileStamps();
+      final List<TableTracksCompanion> tracks = await getAllMetaData(extensions: extensions, baseFolders: widget.baseFolderNotifier.value, recursive: _scanRecursive.value, updateLabelNotifier: _currentStatus, knownFiles: knownFiles);
       _currentStatus.value = "Updating database...";
       final bool success = await appdb.insertTracks(tracks: tracks);
       if (!success)

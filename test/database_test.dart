@@ -6,6 +6,35 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kplay/utils/database.dart';
 import 'package:path/path.dart' as p;
 
+// The tables of schema version 1, as the app created them before version 2 added file stamps and settings.
+const List<String> _schemaV1 = <String>[
+  'CREATE TABLE "table_base_folders" ("id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, "title" TEXT NOT NULL UNIQUE)',
+  'CREATE TABLE "table_tracks" ("id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, "base_folder_id" INTEGER NOT NULL REFERENCES table_base_folders (id), "path" TEXT NOT NULL UNIQUE, "title" TEXT NOT NULL, "album" TEXT NOT NULL, "artist" TEXT NOT NULL, "album_artist" TEXT NOT NULL, "pub_year" INTEGER NOT NULL, "duration" INTEGER NOT NULL, "is_favorite" INTEGER NOT NULL CHECK ("is_favorite" IN (0, 1)))',
+  'CREATE TABLE "table_playlists" ("id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, "title" TEXT NOT NULL UNIQUE)',
+  'CREATE TABLE "table_playlist_tracks" ("playlist_id" INTEGER NOT NULL REFERENCES table_playlists (id), "track_id" INTEGER NOT NULL REFERENCES table_tracks (id), PRIMARY KEY ("playlist_id", "track_id"))',
+  "INSERT INTO table_base_folders (id, title) VALUES (1, '/music')",
+  "INSERT INTO table_playlists (id, title) VALUES (1, 'all')",
+  "INSERT INTO table_tracks VALUES (7, 1, '/music/song.mp3', 'Song', 'Album', 'Artist', 'Album Artist', 2001, 180, 1)",
+  'INSERT INTO table_playlist_tracks VALUES (1, 7)',
+];
+
+// Opens a database file like the app did with schema version 1.
+class _SchemaV1 implements QueryExecutorUser
+{
+  @override
+  int get schemaVersion => 1;
+
+  @override
+  Future<void> beforeOpen(final QueryExecutor executor, final OpeningDetails details) async
+  {
+    await executor.ensureOpen(this);
+    for (final String statement in _schemaV1)
+    {
+      await executor.runCustom(statement);
+    }
+  }
+}
+
 void main()
 {
   late Directory tempDir;
@@ -109,6 +138,51 @@ void main()
     expect(await db.findOverlappingBaseFolder(separate), isNull);
     expect(await db.insertBaseFolder(separate), isTrue);
     expect((await db.select(db.tableBaseFolders).get()).length, 2);
+  });
+
+  test('getFileStamps returns the stored size and modification time', () async
+  {
+    final String a = await createFile('a.mp3');
+    final TableTracksCompanion track = scanned(a).copyWith(fileModified: const Value<int>(1234), fileSize: const Value<int>(56));
+    await db.insertTracks(tracks: <TableTracksCompanion>[track]);
+    expect(await db.getFileStamps(), <String, FileStamp>{a: (modified: 1234, size: 56)});
+  });
+
+  test('settings are stored and overwritten', () async
+  {
+    expect(await db.getSetting('scan.recursive'), null);
+    await db.setSetting('scan.recursive', 'false');
+    await db.setSetting('scan.recursive', 'true');
+    expect(await db.getSetting('scan.recursive'), 'true');
+  });
+
+  test('a version 1 database is upgraded and keeps its tracks and favorites', () async
+  {
+    final File file = File(p.join(tempDir.path, 'v1.sqlite'));
+    final NativeDatabase v1 = NativeDatabase(file);
+    try
+    {
+      await v1.ensureOpen(_SchemaV1());
+    }
+    finally
+    {
+      await v1.close();
+    }
+
+    final AppDatabase upgraded = AppDatabase(NativeDatabase(file));
+    try
+    {
+      final TableTrack track = (await upgraded.getAllTracks()).single;
+      expect(<Object>[track.id, track.title, track.isFavorite, track.fileModified, track.fileSize], <Object>[7, 'Song', true, 0, 0]);
+      expect((await upgraded.getFavoriteTracks()).single.id, 7);
+      await upgraded.setSetting('scan.recursive', 'false');
+      expect(await upgraded.getSetting('scan.recursive'), 'false');
+      expect((await upgraded.customSelect('PRAGMA user_version').getSingle()).read<int>('user_version'), 2);
+    }
+    finally
+    {
+      await upgraded.close();
+    }
   });
 
   test('deleteTrack removes the track and its playlist entry', () async

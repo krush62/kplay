@@ -22,9 +22,9 @@ void main()
     await library.delete(recursive: true);
   });
 
-  Future<List<TableTracksCompanion>> scan({required final String folder, final List<String> extensions = const <String>['.mp3'], final bool recursive = true})
+  Future<List<TableTracksCompanion>> scan({required final String folder, final List<String> extensions = const <String>['.mp3'], final bool recursive = true, final Map<String, FileStamp> knownFiles = const <String, FileStamp>{}})
   {
-    return getAllMetaData(extensions: extensions, baseFolders: <TableBaseFolder>[TableBaseFolder(id: 1, title: folder)], recursive: recursive, updateLabelNotifier: ValueNotifier<String?>(null));
+    return getAllMetaData(extensions: extensions, baseFolders: <TableBaseFolder>[TableBaseFolder(id: 1, title: folder)], recursive: recursive, updateLabelNotifier: ValueNotifier<String?>(null), knownFiles: knownFiles);
   }
 
   Future<void> createFile(final String relativePath) async
@@ -67,6 +67,25 @@ void main()
     expect(tracks.single.baseFolderId.value, 1);
   });
 
+  test('skips files whose size and modification time did not change', () async
+  {
+    await createFile('a.mp3');
+    await createFile('b.mp3');
+    final List<TableTracksCompanion> firstScan = await scan(folder: library.path);
+    final Map<String, FileStamp> knownFiles = <String, FileStamp>{
+      for (final TableTracksCompanion t in firstScan) t.path.value: (modified: t.fileModified.value, size: t.fileSize.value),
+    };
+    final FileStat stat = await File(p.join(library.path, 'a.mp3')).stat();
+    expect(knownFiles[p.join(library.path, 'a.mp3')], (modified: stat.modified.millisecondsSinceEpoch, size: 0));
+
+    expect(await scan(folder: library.path, knownFiles: knownFiles), isEmpty);
+
+    await File(p.join(library.path, 'b.mp3')).writeAsBytes(<int>[1, 2, 3]);
+    final List<TableTracksCompanion> rescan = await scan(folder: library.path, knownFiles: knownFiles);
+    expect(names(rescan), <String>{'b.mp3'});
+    expect(rescan.single.fileSize.value, 3);
+  });
+
   test('throws when the base folder is missing', ()
   {
     expect(scan(folder: p.join(library.path, 'missing')), throwsA(isA<FileSystemException>()));
@@ -81,6 +100,47 @@ void main()
     expect(track.album.value, 'Some Album');
     expect(track.albumArtist.value, 'Some Album Team');
     expect(track.isFavorite.value, isFalse);
+  });
+
+  group('trackInfoFromTags', ()
+  {
+    test('uses the album artist and year tags of the format', ()
+    {
+      final ExtendedTrackInfo mp3 = trackInfoFromTags(path: '/m/a.mp3', tags: <String, String>{'title': 'T', 'artist': 'A', 'album': 'L', 'band': 'B', 'albumartist': 'not for mp3', 'recordingtime': '2019-05-01'});
+      expect(<Object?>[mp3.title, mp3.artist, mp3.album, mp3.albumArtist, mp3.pubYear], <Object?>['T', 'A', 'L', 'B', 2019]);
+
+      final ExtendedTrackInfo m4a = trackInfoFromTags(path: '/m/a.M4A', tags: <String, String>{'band': 'not for m4a', 'albumartist': 'B', 'contentcreatedate': '2018:05:01 07:00:00Z', 'date': '1999'});
+      expect(<Object?>[m4a.albumArtist, m4a.pubYear], <Object?>['B', 2018]);
+
+      final ExtendedTrackInfo flac = trackInfoFromTags(path: '/m/a.flac', tags: <String, String>{'albumartist': 'B', 'date': '2017'});
+      expect(<Object?>[flac.albumArtist, flac.pubYear], <Object?>['B', 2017]);
+    });
+
+    test('prefers Year over RecordingTime for mp3', ()
+    {
+      expect(trackInfoFromTags(path: '/m/a.mp3', tags: <String, String>{'year': '2001', 'recordingtime': '2019'}).pubYear, 2001);
+    });
+
+    test('takes the duration from exiftool except for Ogg Vorbis and Opus', ()
+    {
+      expect(trackInfoFromTags(path: '/m/a.mp3', tags: <String, String>{'duration': '205.97'}).duration, 206);
+      expect(trackInfoFromTags(path: '/m/a.flac', tags: <String, String>{'duration': '75'}).duration, 75);
+      expect(trackInfoFromTags(path: '/m/a.ogg', tags: <String, String>{'duration': '13.18'}).duration, null);
+      expect(trackInfoFromTags(path: '/m/a.opus', tags: <String, String>{'duration': '75'}).duration, null);
+    });
+
+    test('treats blank values and unreadable years as missing', ()
+    {
+      final ExtendedTrackInfo info = trackInfoFromTags(path: '/m/a.mp3', tags: <String, String>{'title': '  ', 'year': 'unknown'});
+      expect(info.title, null);
+      expect(info.pubYear, null);
+    });
+
+    test('returns nothing for other formats', ()
+    {
+      final ExtendedTrackInfo info = trackInfoFromTags(path: '/m/a.wav', tags: <String, String>{'title': 'T'});
+      expect(info.title, null);
+    });
   });
 
   test('falls back to the folder name without " - " in the file name', () async

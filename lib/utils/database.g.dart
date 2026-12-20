@@ -315,6 +315,30 @@ class $TableTracksTable extends TableTracks
       'CHECK ("is_favorite" IN (0, 1))',
     ),
   );
+  static const VerificationMeta _fileModifiedMeta = const VerificationMeta(
+    'fileModified',
+  );
+  @override
+  late final GeneratedColumn<int> fileModified = GeneratedColumn<int>(
+    'file_modified',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant<int>(0),
+  );
+  static const VerificationMeta _fileSizeMeta = const VerificationMeta(
+    'fileSize',
+  );
+  @override
+  late final GeneratedColumn<int> fileSize = GeneratedColumn<int>(
+    'file_size',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant<int>(0),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -327,6 +351,8 @@ class $TableTracksTable extends TableTracks
     pubYear,
     duration,
     isFavorite,
+    fileModified,
+    fileSize,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -421,6 +447,21 @@ class $TableTracksTable extends TableTracks
     } else if (isInserting) {
       context.missing(_isFavoriteMeta);
     }
+    if (data.containsKey('file_modified')) {
+      context.handle(
+        _fileModifiedMeta,
+        fileModified.isAcceptableOrUnknown(
+          data['file_modified']!,
+          _fileModifiedMeta,
+        ),
+      );
+    }
+    if (data.containsKey('file_size')) {
+      context.handle(
+        _fileSizeMeta,
+        fileSize.isAcceptableOrUnknown(data['file_size']!, _fileSizeMeta),
+      );
+    }
     return context;
   }
 
@@ -480,6 +521,16 @@ class $TableTracksTable extends TableTracks
             DriftSqlType.bool,
             data['${effectivePrefix}is_favorite'],
           )!,
+      fileModified:
+          attachedDatabase.typeMapping.read(
+            DriftSqlType.int,
+            data['${effectivePrefix}file_modified'],
+          )!,
+      fileSize:
+          attachedDatabase.typeMapping.read(
+            DriftSqlType.int,
+            data['${effectivePrefix}file_size'],
+          )!,
     );
   }
 
@@ -500,6 +551,8 @@ class TableTrack extends DataClass implements Insertable<TableTrack> {
   final int pubYear;
   final int duration;
   final bool isFavorite;
+  final int fileModified;
+  final int fileSize;
   const TableTrack({
     required this.id,
     required this.baseFolderId,
@@ -511,6 +564,8 @@ class TableTrack extends DataClass implements Insertable<TableTrack> {
     required this.pubYear,
     required this.duration,
     required this.isFavorite,
+    required this.fileModified,
+    required this.fileSize,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -525,6 +580,8 @@ class TableTrack extends DataClass implements Insertable<TableTrack> {
     map['pub_year'] = Variable<int>(pubYear);
     map['duration'] = Variable<int>(duration);
     map['is_favorite'] = Variable<bool>(isFavorite);
+    map['file_modified'] = Variable<int>(fileModified);
+    map['file_size'] = Variable<int>(fileSize);
     return map;
   }
 
@@ -540,6 +597,8 @@ class TableTrack extends DataClass implements Insertable<TableTrack> {
       pubYear: Value(pubYear),
       duration: Value(duration),
       isFavorite: Value(isFavorite),
+      fileModified: Value(fileModified),
+      fileSize: Value(fileSize),
     );
   }
 
@@ -559,6 +618,8 @@ class TableTrack extends DataClass implements Insertable<TableTrack> {
       pubYear: serializer.fromJson<int>(json['pubYear']),
       duration: serializer.fromJson<int>(json['duration']),
       isFavorite: serializer.fromJson<bool>(json['isFavorite']),
+      fileModified: serializer.fromJson<int>(json['fileModified']),
+      fileSize: serializer.fromJson<int>(json['fileSize']),
     );
   }
   @override
@@ -575,6 +636,8 @@ class TableTrack extends DataClass implements Insertable<TableTrack> {
       'pubYear': serializer.toJson<int>(pubYear),
       'duration': serializer.toJson<int>(duration),
       'isFavorite': serializer.toJson<bool>(isFavorite),
+      'fileModified': serializer.toJson<int>(fileModified),
+      'fileSize': serializer.toJson<int>(fileSize),
     };
   }
 
@@ -589,6 +652,8 @@ class TableTrack extends DataClass implements Insertable<TableTrack> {
     int? pubYear,
     int? duration,
     bool? isFavorite,
+    int? fileModified,
+    int? fileSize,
   }) => TableTrack(
     id: id ?? this.id,
     baseFolderId: baseFolderId ?? this.baseFolderId,
@@ -600,6 +665,8 @@ class TableTrack extends DataClass implements Insertable<TableTrack> {
     pubYear: pubYear ?? this.pubYear,
     duration: duration ?? this.duration,
     isFavorite: isFavorite ?? this.isFavorite,
+    fileModified: fileModified ?? this.fileModified,
+    fileSize: fileSize ?? this.fileSize,
   );
   TableTrack copyWithCompanion(TableTracksCompanion data) {
     return TableTrack(
@@ -618,6 +685,11 @@ class TableTrack extends DataClass implements Insertable<TableTrack> {
       duration: data.duration.present ? data.duration.value : this.duration,
       isFavorite:
           data.isFavorite.present ? data.isFavorite.value : this.isFavorite,
+      fileModified:
+          data.fileModified.present
+              ? data.fileModified.value
+              : this.fileModified,
+      fileSize: data.fileSize.present ? data.fileSize.value : this.fileSize,
     );
   }
 
@@ -633,7 +705,9 @@ class TableTrack extends DataClass implements Insertable<TableTrack> {
           ..write('albumArtist: $albumArtist, ')
           ..write('pubYear: $pubYear, ')
           ..write('duration: $duration, ')
-          ..write('isFavorite: $isFavorite')
+          ..write('isFavorite: $isFavorite, ')
+          ..write('fileModified: $fileModified, ')
+          ..write('fileSize: $fileSize')
           ..write(')'))
         .toString();
   }
@@ -650,6 +724,8 @@ class TableTrack extends DataClass implements Insertable<TableTrack> {
     pubYear,
     duration,
     isFavorite,
+    fileModified,
+    fileSize,
   );
   @override
   bool operator ==(Object other) =>
@@ -664,7 +740,9 @@ class TableTrack extends DataClass implements Insertable<TableTrack> {
           other.albumArtist == this.albumArtist &&
           other.pubYear == this.pubYear &&
           other.duration == this.duration &&
-          other.isFavorite == this.isFavorite);
+          other.isFavorite == this.isFavorite &&
+          other.fileModified == this.fileModified &&
+          other.fileSize == this.fileSize);
 }
 
 class TableTracksCompanion extends UpdateCompanion<TableTrack> {
@@ -678,6 +756,8 @@ class TableTracksCompanion extends UpdateCompanion<TableTrack> {
   final Value<int> pubYear;
   final Value<int> duration;
   final Value<bool> isFavorite;
+  final Value<int> fileModified;
+  final Value<int> fileSize;
   const TableTracksCompanion({
     this.id = const Value.absent(),
     this.baseFolderId = const Value.absent(),
@@ -689,6 +769,8 @@ class TableTracksCompanion extends UpdateCompanion<TableTrack> {
     this.pubYear = const Value.absent(),
     this.duration = const Value.absent(),
     this.isFavorite = const Value.absent(),
+    this.fileModified = const Value.absent(),
+    this.fileSize = const Value.absent(),
   });
   TableTracksCompanion.insert({
     this.id = const Value.absent(),
@@ -701,6 +783,8 @@ class TableTracksCompanion extends UpdateCompanion<TableTrack> {
     required int pubYear,
     required int duration,
     required bool isFavorite,
+    this.fileModified = const Value.absent(),
+    this.fileSize = const Value.absent(),
   }) : baseFolderId = Value(baseFolderId),
        path = Value(path),
        title = Value(title),
@@ -721,6 +805,8 @@ class TableTracksCompanion extends UpdateCompanion<TableTrack> {
     Expression<int>? pubYear,
     Expression<int>? duration,
     Expression<bool>? isFavorite,
+    Expression<int>? fileModified,
+    Expression<int>? fileSize,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -733,6 +819,8 @@ class TableTracksCompanion extends UpdateCompanion<TableTrack> {
       if (pubYear != null) 'pub_year': pubYear,
       if (duration != null) 'duration': duration,
       if (isFavorite != null) 'is_favorite': isFavorite,
+      if (fileModified != null) 'file_modified': fileModified,
+      if (fileSize != null) 'file_size': fileSize,
     });
   }
 
@@ -747,6 +835,8 @@ class TableTracksCompanion extends UpdateCompanion<TableTrack> {
     Value<int>? pubYear,
     Value<int>? duration,
     Value<bool>? isFavorite,
+    Value<int>? fileModified,
+    Value<int>? fileSize,
   }) {
     return TableTracksCompanion(
       id: id ?? this.id,
@@ -759,6 +849,8 @@ class TableTracksCompanion extends UpdateCompanion<TableTrack> {
       pubYear: pubYear ?? this.pubYear,
       duration: duration ?? this.duration,
       isFavorite: isFavorite ?? this.isFavorite,
+      fileModified: fileModified ?? this.fileModified,
+      fileSize: fileSize ?? this.fileSize,
     );
   }
 
@@ -795,6 +887,12 @@ class TableTracksCompanion extends UpdateCompanion<TableTrack> {
     if (isFavorite.present) {
       map['is_favorite'] = Variable<bool>(isFavorite.value);
     }
+    if (fileModified.present) {
+      map['file_modified'] = Variable<int>(fileModified.value);
+    }
+    if (fileSize.present) {
+      map['file_size'] = Variable<int>(fileSize.value);
+    }
     return map;
   }
 
@@ -810,7 +908,9 @@ class TableTracksCompanion extends UpdateCompanion<TableTrack> {
           ..write('albumArtist: $albumArtist, ')
           ..write('pubYear: $pubYear, ')
           ..write('duration: $duration, ')
-          ..write('isFavorite: $isFavorite')
+          ..write('isFavorite: $isFavorite, ')
+          ..write('fileModified: $fileModified, ')
+          ..write('fileSize: $fileSize')
           ..write(')'))
         .toString();
   }
@@ -1239,6 +1339,216 @@ class TablePlaylistTracksCompanion extends UpdateCompanion<TablePlaylistTrack> {
   }
 }
 
+class $TableSettingsTable extends TableSettings
+    with TableInfo<$TableSettingsTable, TableSetting> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $TableSettingsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _valueMeta = const VerificationMeta('value');
+  @override
+  late final GeneratedColumn<String> value = GeneratedColumn<String>(
+    'value',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [name, value];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'table_settings';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<TableSetting> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('value')) {
+      context.handle(
+        _valueMeta,
+        value.isAcceptableOrUnknown(data['value']!, _valueMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_valueMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {name};
+  @override
+  TableSetting map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return TableSetting(
+      name:
+          attachedDatabase.typeMapping.read(
+            DriftSqlType.string,
+            data['${effectivePrefix}name'],
+          )!,
+      value:
+          attachedDatabase.typeMapping.read(
+            DriftSqlType.string,
+            data['${effectivePrefix}value'],
+          )!,
+    );
+  }
+
+  @override
+  $TableSettingsTable createAlias(String alias) {
+    return $TableSettingsTable(attachedDatabase, alias);
+  }
+}
+
+class TableSetting extends DataClass implements Insertable<TableSetting> {
+  final String name;
+  final String value;
+  const TableSetting({required this.name, required this.value});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['name'] = Variable<String>(name);
+    map['value'] = Variable<String>(value);
+    return map;
+  }
+
+  TableSettingsCompanion toCompanion(bool nullToAbsent) {
+    return TableSettingsCompanion(name: Value(name), value: Value(value));
+  }
+
+  factory TableSetting.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return TableSetting(
+      name: serializer.fromJson<String>(json['name']),
+      value: serializer.fromJson<String>(json['value']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'name': serializer.toJson<String>(name),
+      'value': serializer.toJson<String>(value),
+    };
+  }
+
+  TableSetting copyWith({String? name, String? value}) =>
+      TableSetting(name: name ?? this.name, value: value ?? this.value);
+  TableSetting copyWithCompanion(TableSettingsCompanion data) {
+    return TableSetting(
+      name: data.name.present ? data.name.value : this.name,
+      value: data.value.present ? data.value.value : this.value,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TableSetting(')
+          ..write('name: $name, ')
+          ..write('value: $value')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(name, value);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is TableSetting &&
+          other.name == this.name &&
+          other.value == this.value);
+}
+
+class TableSettingsCompanion extends UpdateCompanion<TableSetting> {
+  final Value<String> name;
+  final Value<String> value;
+  final Value<int> rowid;
+  const TableSettingsCompanion({
+    this.name = const Value.absent(),
+    this.value = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  TableSettingsCompanion.insert({
+    required String name,
+    required String value,
+    this.rowid = const Value.absent(),
+  }) : name = Value(name),
+       value = Value(value);
+  static Insertable<TableSetting> custom({
+    Expression<String>? name,
+    Expression<String>? value,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (name != null) 'name': name,
+      if (value != null) 'value': value,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  TableSettingsCompanion copyWith({
+    Value<String>? name,
+    Value<String>? value,
+    Value<int>? rowid,
+  }) {
+    return TableSettingsCompanion(
+      name: name ?? this.name,
+      value: value ?? this.value,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (value.present) {
+      map['value'] = Variable<String>(value.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TableSettingsCompanion(')
+          ..write('name: $name, ')
+          ..write('value: $value, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -1249,6 +1559,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $TablePlaylistsTable tablePlaylists = $TablePlaylistsTable(this);
   late final $TablePlaylistTracksTable tablePlaylistTracks =
       $TablePlaylistTracksTable(this);
+  late final $TableSettingsTable tableSettings = $TableSettingsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -1258,6 +1569,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     tableTracks,
     tablePlaylists,
     tablePlaylistTracks,
+    tableSettings,
   ];
 }
 
@@ -1519,6 +1831,8 @@ typedef $$TableTracksTableCreateCompanionBuilder =
       required int pubYear,
       required int duration,
       required bool isFavorite,
+      Value<int> fileModified,
+      Value<int> fileSize,
     });
 typedef $$TableTracksTableUpdateCompanionBuilder =
     TableTracksCompanion Function({
@@ -1532,6 +1846,8 @@ typedef $$TableTracksTableUpdateCompanionBuilder =
       Value<int> pubYear,
       Value<int> duration,
       Value<bool> isFavorite,
+      Value<int> fileModified,
+      Value<int> fileSize,
     });
 
 final class $$TableTracksTableReferences
@@ -1642,6 +1958,16 @@ class $$TableTracksTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<int> get fileModified => $composableBuilder(
+    column: $table.fileModified,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get fileSize => $composableBuilder(
+    column: $table.fileSize,
+    builder: (column) => ColumnFilters(column),
+  );
+
   $$TableBaseFoldersTableFilterComposer get baseFolderId {
     final $$TableBaseFoldersTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -1745,6 +2071,16 @@ class $$TableTracksTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get fileModified => $composableBuilder(
+    column: $table.fileModified,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get fileSize => $composableBuilder(
+    column: $table.fileSize,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$TableBaseFoldersTableOrderingComposer get baseFolderId {
     final $$TableBaseFoldersTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -1808,6 +2144,14 @@ class $$TableTracksTableAnnotationComposer
     column: $table.isFavorite,
     builder: (column) => column,
   );
+
+  GeneratedColumn<int> get fileModified => $composableBuilder(
+    column: $table.fileModified,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get fileSize =>
+      $composableBuilder(column: $table.fileSize, builder: (column) => column);
 
   $$TableBaseFoldersTableAnnotationComposer get baseFolderId {
     final $$TableBaseFoldersTableAnnotationComposer composer = $composerBuilder(
@@ -1901,6 +2245,8 @@ class $$TableTracksTableTableManager
                 Value<int> pubYear = const Value.absent(),
                 Value<int> duration = const Value.absent(),
                 Value<bool> isFavorite = const Value.absent(),
+                Value<int> fileModified = const Value.absent(),
+                Value<int> fileSize = const Value.absent(),
               }) => TableTracksCompanion(
                 id: id,
                 baseFolderId: baseFolderId,
@@ -1912,6 +2258,8 @@ class $$TableTracksTableTableManager
                 pubYear: pubYear,
                 duration: duration,
                 isFavorite: isFavorite,
+                fileModified: fileModified,
+                fileSize: fileSize,
               ),
           createCompanionCallback:
               ({
@@ -1925,6 +2273,8 @@ class $$TableTracksTableTableManager
                 required int pubYear,
                 required int duration,
                 required bool isFavorite,
+                Value<int> fileModified = const Value.absent(),
+                Value<int> fileSize = const Value.absent(),
               }) => TableTracksCompanion.insert(
                 id: id,
                 baseFolderId: baseFolderId,
@@ -1936,6 +2286,8 @@ class $$TableTracksTableTableManager
                 pubYear: pubYear,
                 duration: duration,
                 isFavorite: isFavorite,
+                fileModified: fileModified,
+                fileSize: fileSize,
               ),
           withReferenceMapper:
               (p0) =>
@@ -2663,6 +3015,160 @@ typedef $$TablePlaylistTracksTableProcessedTableManager =
       TablePlaylistTrack,
       PrefetchHooks Function({bool playlistId, bool trackId})
     >;
+typedef $$TableSettingsTableCreateCompanionBuilder =
+    TableSettingsCompanion Function({
+      required String name,
+      required String value,
+      Value<int> rowid,
+    });
+typedef $$TableSettingsTableUpdateCompanionBuilder =
+    TableSettingsCompanion Function({
+      Value<String> name,
+      Value<String> value,
+      Value<int> rowid,
+    });
+
+class $$TableSettingsTableFilterComposer
+    extends Composer<_$AppDatabase, $TableSettingsTable> {
+  $$TableSettingsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get value => $composableBuilder(
+    column: $table.value,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$TableSettingsTableOrderingComposer
+    extends Composer<_$AppDatabase, $TableSettingsTable> {
+  $$TableSettingsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get value => $composableBuilder(
+    column: $table.value,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$TableSettingsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $TableSettingsTable> {
+  $$TableSettingsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get value =>
+      $composableBuilder(column: $table.value, builder: (column) => column);
+}
+
+class $$TableSettingsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $TableSettingsTable,
+          TableSetting,
+          $$TableSettingsTableFilterComposer,
+          $$TableSettingsTableOrderingComposer,
+          $$TableSettingsTableAnnotationComposer,
+          $$TableSettingsTableCreateCompanionBuilder,
+          $$TableSettingsTableUpdateCompanionBuilder,
+          (
+            TableSetting,
+            BaseReferences<_$AppDatabase, $TableSettingsTable, TableSetting>,
+          ),
+          TableSetting,
+          PrefetchHooks Function()
+        > {
+  $$TableSettingsTableTableManager(_$AppDatabase db, $TableSettingsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer:
+              () => $$TableSettingsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer:
+              () =>
+                  $$TableSettingsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer:
+              () => $$TableSettingsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> name = const Value.absent(),
+                Value<String> value = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => TableSettingsCompanion(
+                name: name,
+                value: value,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String name,
+                required String value,
+                Value<int> rowid = const Value.absent(),
+              }) => TableSettingsCompanion.insert(
+                name: name,
+                value: value,
+                rowid: rowid,
+              ),
+          withReferenceMapper:
+              (p0) =>
+                  p0
+                      .map(
+                        (e) => (
+                          e.readTable(table),
+                          BaseReferences(db, table, e),
+                        ),
+                      )
+                      .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$TableSettingsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $TableSettingsTable,
+      TableSetting,
+      $$TableSettingsTableFilterComposer,
+      $$TableSettingsTableOrderingComposer,
+      $$TableSettingsTableAnnotationComposer,
+      $$TableSettingsTableCreateCompanionBuilder,
+      $$TableSettingsTableUpdateCompanionBuilder,
+      (
+        TableSetting,
+        BaseReferences<_$AppDatabase, $TableSettingsTable, TableSetting>,
+      ),
+      TableSetting,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -2675,4 +3181,6 @@ class $AppDatabaseManager {
       $$TablePlaylistsTableTableManager(_db, _db.tablePlaylists);
   $$TablePlaylistTracksTableTableManager get tablePlaylistTracks =>
       $$TablePlaylistTracksTableTableManager(_db, _db.tablePlaylistTracks);
+  $$TableSettingsTableTableManager get tableSettings =>
+      $$TableSettingsTableTableManager(_db, _db.tableSettings);
 }
