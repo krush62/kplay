@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:kplay/kplay_theme.dart';
@@ -16,6 +17,31 @@ void main() async
 {
   appdb = AppDatabase();
   runApp(const MyApp());
+}
+
+typedef LibraryTracks = ({List<MutableTrack> all, List<MutableTrack> favorites});
+
+// Reads all tracks and the favorites. Returns null if the database can't be opened or read,
+// e.g. when the file is damaged or upgrading it to the current schema fails.
+Future<LibraryTracks?> loadLibrary(final AppDatabase db) async
+{
+  try
+  {
+    if (!await db.databaseCheck())
+    {
+      return null;
+    }
+    final List<TableTrack> tracks = await db.getAllTracks();
+    return (
+      all: tracks.map((final TableTrack track) => MutableTrack.fromTableTrack(track)).toList(),
+      favorites: tracks.where((final TableTrack track) => track.isFavorite).map((final TableTrack track) => MutableTrack.fromTableTrack(track)).toList(),
+    );
+  }
+  catch (e)
+  {
+    stdout.writeln("Could not read the library: $e");
+    return null;
+  }
 }
 
 class MyApp extends StatelessWidget {
@@ -155,9 +181,7 @@ class _KPlayState extends State<KPlay>
       _navigationDestinations.add(destination);
     }
     _setupListeners();
-    _initDB().then((final (List<MutableTrack>, List<MutableTrack>) value) {
-      _databaseTestFinished(value.$1, value.$2);
-    });
+    _loadLibrary();
   }
 
   void _setupListeners()
@@ -251,28 +275,21 @@ class _KPlayState extends State<KPlay>
     }
   }
 
-  Future<(List<MutableTrack>, List<MutableTrack>)> _initDB() async
+  // Only a failure is reported: without a message, an unreadable database would look like an empty library.
+  Future<void> _loadLibrary() async
   {
-    final bool success = await appdb.databaseCheck();
-    showSnackbarMessage(message: "Database check performed with result: $success");
-    final List<TableTrack> tracks = await appdb.getAllTracks();
-    final List<MutableTrack> allTracks = <MutableTrack>[];
-    final List<MutableTrack> favoriteTracks = <MutableTrack>[];
-    for (final TableTrack track in tracks)
+    final LibraryTracks? library = await loadLibrary(appdb);
+    if (!mounted)
     {
-      allTracks.add(MutableTrack.fromTableTrack(track));
-      if (track.isFavorite)
-      {
-        favoriteTracks.add(MutableTrack.fromTableTrack(track));
-      }
+      return;
     }
-    return (allTracks, favoriteTracks);
-  }
-
-  void _databaseTestFinished(final List<MutableTrack> allTracks, final List<MutableTrack> favoriteTracks)
-  {
-    allPlaylistTracks.value = allTracks;
-    favoritePlaylistTracks.value = favoriteTracks;
+    if (library == null)
+    {
+      showSnackbarMessage(message: "Error: Could not open the library database!", seconds: 10);
+      return;
+    }
+    allPlaylistTracks.value = library.all;
+    favoritePlaylistTracks.value = library.favorites;
   }
 
   // Always closes the loading overlay, also when loading the playlist into VLC fails.

@@ -29,6 +29,7 @@ About the tests:
 - The tests don't need VLC. Database tests use an in-memory Drift database, so the machine needs the sqlite3 library. The scan tests use empty files, so exiftool and ffprobe are optional.
 - There is no smoke test of `MyApp`: building `KPlay` starts VLC and opens the real database file. To check VLC behavior, write a temporary test that calls `AudioPlayerState.init()`. On Windows, set `PathProviderPlatform.instance = PathProviderWindows()` first, otherwise path_provider has no implementation in tests.
 - `test/audio_player_http_test.dart` runs a fake VLC HTTP server on a random port (`AudioPlayerState.httpPort`).
+- Never confirm Exit or Shutdown on the System page in a test: they really exit the test process or shut down the machine. `test/system_page_test.dart` only cancels Exit.
 - `flutter analyze` reports a deprecation note for every `package:flutter/material.dart` import. Its replacement, `material_ui`, needs Flutter 3.47 or newer, so don't migrate until the Linux build machine runs that version.
 
 Code generation needs drift_dev 2.31 or newer with Flutter 3.50: the analyzer in older versions crashes on the SDK's dot-shorthand syntax, and `build_runner` then hangs without output.

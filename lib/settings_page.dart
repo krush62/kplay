@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:kplay/main.dart';
+import 'package:kplay/utils/confirm_dialog.dart';
 import 'package:kplay/utils/database.dart';
 import 'package:kplay/utils/directory_picker.dart';
 import 'package:kplay/utils/file_helper.dart';
@@ -309,6 +310,25 @@ class _SettingsPageState extends State<SettingsPage>
 
 
 
+  // Removing a folder also removes its tracks and their favorites from the library, so ask first.
+  Future<void> _deleteFolderPressed(final TableBaseFolder folder) async
+  {
+    final int trackCount = widget.allPlaylistTracks.value.where((final MutableTrack track) => track.baseFolderId == folder.id).length;
+    // The favorites list is reloaded from the database on every change, so it has the current favorites.
+    final int favoriteCount = widget.favoritePlaylistTracks.value.where((final MutableTrack track) => track.baseFolderId == folder.id).length;
+    final String tracks = (trackCount == 1) ? "1 track" : "$trackCount tracks";
+    final String favorites = (favoriteCount == 1) ? "1 favorite" : "$favoriteCount favorites";
+    final bool confirmed = await showConfirmDialog(
+      context: context,
+      question: "Do you want to remove this folder?",
+      details: "${folder.title}\n\nIts $tracks ($favorites) are removed from the library.\nThe files stay on the disk.",
+    );
+    if (confirmed && mounted)
+    {
+      _deleteFolder(folder);
+    }
+  }
+
   void _deleteFolder(final TableBaseFolder folder)
   {
     _currentStatus.value = "Removing base folder...";
@@ -362,7 +382,7 @@ class _SettingsPageState extends State<SettingsPage>
                                   height: 30,
                                   child: IconButton.filledTonal(
                                     onPressed: () {
-                                      _deleteFolder(baseFolder);
+                                      _deleteFolderPressed(baseFolder);
                                     },
                                     icon: const Icon(
                                       Icons.delete,

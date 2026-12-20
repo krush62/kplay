@@ -133,8 +133,10 @@ class AppDatabase extends _$AppDatabase
 
       success = true;
     }
-    catch (_)
-    {}
+    catch (e)
+    {
+      stdout.writeln("Database check failed: $e");
+    }
     return success;
   }
 

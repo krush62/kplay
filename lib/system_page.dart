@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:kplay/utils/audio_player_state.dart';
+import 'package:kplay/utils/confirm_dialog.dart';
 import 'package:kplay/utils/database.dart';
 
 class SystemPage extends StatefulWidget {
@@ -31,6 +32,10 @@ class _SystemPageState extends State<SystemPage>
 
   Future<void> _onExit() async
   {
+    if (!await showConfirmDialog(context: context, question: "Do you want to exit kplay?"))
+    {
+      return;
+    }
     await AudioPlayerState.killVlc();
     if (Platform.isLinux)
     {
@@ -41,6 +46,10 @@ class _SystemPageState extends State<SystemPage>
 
   Future<void> _onShutdown() async
   {
+    if (!await showConfirmDialog(context: context, question: "Do you want to shut down?"))
+    {
+      return;
+    }
     await AudioPlayerState.killVlc();
     if (Platform.isLinux)
     {
