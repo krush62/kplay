@@ -79,7 +79,7 @@ class _PlaylistPageState extends State<PlaylistPage>
                       {
                         final ListTile tile = ListTile(
                           //contentPadding: const EdgeInsets.only(left: 8, right: 8),
-                          selected: widget.allPlaylistTracks.value[index] == currentTrack,
+                          selected: widget.allPlaylistTracks.value[index].id == currentTrack?.id,
                           title: Text(widget.allPlaylistTracks.value[index].title, maxLines: 1, style: Theme.of(context).textTheme.titleMedium,),
                           subtitle: Text(widget.allPlaylistTracks.value[index].albumArtist, maxLines: 1, style: Theme.of(context).textTheme.labelMedium!.copyWith(color: Theme.of(context).colorScheme.onSecondaryContainer),),
                           trailing: Text(formatDuration(seconds: widget.allPlaylistTracks.value[index].duration), style: Theme.of(context).textTheme.titleMedium!.copyWith(color: Theme.of(context).colorScheme.onSecondaryContainer),),
@@ -122,7 +122,7 @@ class _PlaylistPageState extends State<PlaylistPage>
                       itemBuilder: (final BuildContext context, final int index)
                       {
                         return ListTile(
-                          selected: widget.favoritePlaylistTracks.value[index] == currentTrack,
+                          selected: widget.favoritePlaylistTracks.value[index].id == currentTrack?.id,
                           title: Text(widget.favoritePlaylistTracks.value[index].title, maxLines: 1,),
                           subtitle: Text(widget.favoritePlaylistTracks.value[index].album, maxLines: 1,),
                           trailing: Text(formatDuration(seconds: widget.favoritePlaylistTracks.value[index].duration)),

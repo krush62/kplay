@@ -13,13 +13,14 @@ import 'package:marquee/marquee.dart';
 
 class PlayerPage extends StatefulWidget
 {
-  const PlayerPage({super.key, required this.imageData, required this.currentTrack, required this.playlistType, required this.toggleFavorite, required this.allPlaylistTracks});
+  const PlayerPage({super.key, required this.imageData, required this.currentTrack, required this.playlistType, required this.toggleFavorite, required this.allPlaylistTracks, required this.favoritePlaylistTracks});
 
   final Function() toggleFavorite;
   final ValueNotifier<Uint8List?> imageData;
   final ValueNotifier<MutableTrack?> currentTrack;
   final ValueNotifier<PlaylistType> playlistType;
   final ValueNotifier<List<MutableTrack>> allPlaylistTracks;
+  final ValueNotifier<List<MutableTrack>> favoritePlaylistTracks;
 
   @override
   State<PlayerPage> createState() => _PlayerPageState();
@@ -184,7 +185,11 @@ class _PlayerPageState extends State<PlayerPage>
     await AudioPlayerState.next();
     if (await AudioPlayerState.removeTrackFromPlaylist(track))
     {
-      widget.allPlaylistTracks.value.remove(track);
+      // Match by id: the current track can be a different object than the list entries (e.g. after toggling its favorite).
+      // removeTrackFromPlaylist already dropped the track from VLC's id mapping, so the lists still match the
+      // loaded playlist and the playlist listeners in main.dart don't reload it.
+      widget.allPlaylistTracks.value = widget.allPlaylistTracks.value.where((final MutableTrack t) => t.id != track.id).toList();
+      widget.favoritePlaylistTracks.value = widget.favoritePlaylistTracks.value.where((final MutableTrack t) => t.id != track.id).toList();
       if (await appdb.deleteTrack(track))
       {
         deleteFile(path: track.path);

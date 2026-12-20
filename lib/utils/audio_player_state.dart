@@ -358,7 +358,13 @@ class AudioPlayerState
     final String? playlistId = playlist.value.where((final PlaylistEntry entry) => entry.dbTrack.id == track.id).singleOrNull?.playlistId;
     if (playlistId != null)
     {
-      return _sendCommand(command: "pl_delete&id=$playlistId");
+      final bool success = await _sendCommand(command: "pl_delete&id=$playlistId");
+      if (success)
+      {
+        // Keep the id mapping in sync with VLC's playlist.
+        playlist.value = playlist.value.where((final PlaylistEntry entry) => entry.playlistId != playlistId).toList();
+      }
+      return success;
     }
     return false;
   }
