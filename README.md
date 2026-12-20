@@ -50,6 +50,7 @@ Raspberry Pi Imager
 - download latest release archive: `curl -s https://api.github.com/repos/krush62/kplay/releases/latest | jq -r '(.assets[].browser_download_url | select(. | contains("tar.gz")))' | xargs wget {} -O kplay_release.tar.gz`
 - extract archive: `tar -xzvf kplay_release.tar.gz`
 - delete archive `rm kplay_release.tar.gz`
+- To update a Pi without network access, see [Updating kplay on an Offline Raspberry Pi](docs/offline_update.md)
 
 ### ⚙ Install Additional Tools for kplay
 | Library  | Purpose                                              |
