@@ -32,7 +32,7 @@ About the tests:
 
 Code generation needs drift_dev 2.31 or newer with Flutter 3.50: the analyzer in older versions crashes on the SDK's dot-shorthand syntax, and `build_runner` then hangs without output.
 
-Release builds for the Pi are made on a Linux machine, because `flutter build linux` needs a Linux host. Day-to-day development happens on Windows. To build, either clone the repo on the Linux machine or copy `assets/`, `lib/`, `linux/` and `pubspec.yaml` over. One-time setup: `flutter pub global activate flutterpi_tool`, with `~/.pub-cache/bin` on PATH.
+Release builds for the Pi are made on a Linux machine, because `flutter build linux` needs a Linux host. Day-to-day development happens on Windows. To build, either clone the repo on the Linux machine or copy `assets/`, `lib/`, `linux/`, `pubspec.yaml` and `pubspec.lock` over. The lock file pins the package versions, so the build uses the same ones as development. One-time setup: `flutter pub global activate flutterpi_tool`, with `~/.pub-cache/bin` on PATH.
 
 ```bash
 flutter build linux
