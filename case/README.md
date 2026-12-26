@@ -44,7 +44,7 @@ The files are in `out/`. The STL files are already turned the right way for prin
 | `nameplate.stl` | 1 | Letters up. Change the colour at 0.8 mm, where the letters start (after layer 4 at 0.2 mm) |
 | `button_x3.stl` | 3 | Use a brim, and print a spare or two |
 
-The pictures show two colours of filament: Bondi blue (about `#0B8FA3`) for the shell, the buttons and the nameplate, and white for the bezel, the back plate and the nameplate's letters. The brackets are not visible. [COLORS.md](COLORS.md) shows 29 other combinations.
+The pictures show two colours of filament: Bondi blue (about `#0B8FA3`) for the shell, the buttons and the nameplate, and white for the bezel, the back plate and the nameplate's letters. The brackets are not visible. [COLORS.md](COLORS.md) shows 29 other combinations, and [COLORS_APP.md](COLORS_APP.md) four in the colours of the app.
 
 PETG is a better choice than PLA, because the case encloses a passively cooled Pi. Use 0.2 mm layers and 3 walls.
 
