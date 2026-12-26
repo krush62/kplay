@@ -44,7 +44,19 @@ The files are in `out/`. The STL files are already turned the right way for prin
 | `nameplate.stl` | 1 | Letters up. Change the colour at 0.8 mm, where the letters start (after layer 4 at 0.2 mm) |
 | `button_x3.stl` | 3 | Use a brim, and print a spare or two |
 
-The standard colours come from the app's theme and need three filaments: mauve (`#5C3F43`) for the shell, near-black (`#1A1112`) for the bezel, the back plate and the nameplate, and gold (`#EABF8F`) for the buttons and the nameplate's letters. The brackets are not visible. This is variant 33 in [COLORS_APP.md](COLORS_APP.md), which has three more in the app's colours. [COLORS.md](COLORS.md) shows 30 other combinations.
+### Filament
+
+The standard colours are three matte PETG filaments from Nobufil (1.75 mm, 1 kg rolls, in stock on 2026-12-26):
+
+| Filament | Parts |
+| --- | --- |
+| [PETG Matt Industrial Petrol](https://www.nobufil.com/product-page/petg-filament-matt-industrial-petrol) | Shell |
+| [PETG Matt Black](https://www.nobufil.com/product-page/petg-filament-matt-black) | Bezel, back plate, nameplate |
+| [PETG Matt Industrial Beige](https://www.nobufil.com/product-page/petg-filament-matt-industrial-beige) | Buttons, letters on the nameplate |
+
+The brackets are not visible, so they can have any colour. All parts together need at most about 210 g. The manufacturer recommends 235 °C for the nozzle, 75 °C for the bed and a textured PEI sheet.
+
+This is variant 36 in [COLORS_MATTE.md](COLORS_MATTE.md), which has seven more combinations of the shop's matte filaments. [COLORS.md](COLORS.md) shows 30 others, and [COLORS_APP.md](COLORS_APP.md) four in the colours of the app.
 
 PETG is a better choice than PLA, because the case encloses a passively cooled Pi. Use 0.2 mm layers and 3 walls.
 
