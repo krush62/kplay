@@ -1,6 +1,8 @@
 # Colour variants in matte PETG
 
-Eight dark colour combinations for the [case](README.md) made from Nobufil's matte PETG filaments, all in stock on 2026-12-26. Number 36 is the standard, shown in the README. [COLORS.md](COLORS.md) and [COLORS_APP.md](COLORS_APP.md) show the other variants.
+Fourteen colour combinations for the [case](README.md) made from Nobufil's matte PETG filaments, all in stock on 2026-12-26. Number 36 is the standard, shown in the README. [COLORS.md](COLORS.md) and [COLORS_APP.md](COLORS_APP.md) show the other variants.
+
+## 35-42: Dark
 
 ![Variants 35-38](images/colors/35-38-nobufil-matte.jpg)
 
@@ -18,6 +20,23 @@ Eight dark colour combinations for the [case](README.md) made from Nobufil's mat
 | 42 | Black | Brown | Beige |
 
 The nameplate is black in all of them.
+
+## 43-48: Beige front
+
+![Variants 43-45](images/colors/43-45-beige-front.jpg)
+
+![Variants 46-48](images/colors/46-48-beige-front.jpg)
+
+| # | Shell | Bezel and back plate | Buttons and nameplate | Letters |
+| --- | --- | --- | --- | --- |
+| 43 | Petrol | Beige | Petrol | Beige |
+| 44 | Petrol | Beige | Black | Beige |
+| 45 | Black | Beige | Black | Beige |
+| 46 | Black | Beige | Petrol | Beige |
+| 47 | Brown | Beige | Brown | Beige |
+| 48 | Blue | Beige | Blue | Beige |
+
+## Filaments
 
 | Colour | Filament | Closest standard colour |
 | --- | --- | --- |

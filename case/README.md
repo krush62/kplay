@@ -56,7 +56,7 @@ The standard colours are three matte PETG filaments from Nobufil (1.75 mm, 1 kg 
 
 The brackets are not visible, so they can have any colour. All parts together need at most about 210 g. The manufacturer recommends 235 °C for the nozzle, 75 °C for the bed and a textured PEI sheet.
 
-This is variant 36 in [COLORS_MATTE.md](COLORS_MATTE.md), which has seven more combinations of the shop's matte filaments. [COLORS.md](COLORS.md) shows 30 others, and [COLORS_APP.md](COLORS_APP.md) four in the colours of the app.
+This is variant 36 in [COLORS_MATTE.md](COLORS_MATTE.md), which has 13 more combinations of the shop's matte filaments. [COLORS.md](COLORS.md) shows 30 others, and [COLORS_APP.md](COLORS_APP.md) four in the colours of the app.
 
 PETG is a better choice than PLA, because the case encloses a passively cooled Pi. Use 0.2 mm layers and 3 walls.
 
