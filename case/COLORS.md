@@ -1,6 +1,6 @@
 # Colour variants
 
-Thirty colour combinations for the [case](README.md), each from the front and the back. The parts are the same for all of them. Number 1 is the one in the README. [COLORS_APP.md](COLORS_APP.md) shows four more in the colours of the app.
+Thirty colour combinations for the [case](README.md), each from the front and the back. The parts are the same for all of them. [COLORS_APP.md](COLORS_APP.md) shows four more in the colours of the app, including the standard one, number 33.
 
 The pictures are renders, so real filament will look somewhat different. Dark colours in particular look lighter here.
 

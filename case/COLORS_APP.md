@@ -1,6 +1,6 @@
 # Colour variants matching the app
 
-Four colour combinations for the [case](README.md) that use the colours of the kplay app, from the dark scheme in `lib/kplay_theme.dart`. [COLORS.md](COLORS.md) shows the other variants.
+Four colour combinations for the [case](README.md) that use the colours of the kplay app, from the dark scheme in `lib/kplay_theme.dart`. Number 33 is the standard, shown in the README. [COLORS.md](COLORS.md) shows the other variants.
 
 ![Variants 31-34](images/colors/31-34-app-colors.jpg)
 
