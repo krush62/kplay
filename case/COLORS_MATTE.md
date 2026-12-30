@@ -1,6 +1,6 @@
 # Colour variants in matte PETG
 
-Fourteen colour combinations for the [case](README.md) made from Nobufil's matte PETG filaments, all in stock on 2026-12-26. Number 36 is the standard, shown in the README. [COLORS.md](COLORS.md) and [COLORS_APP.md](COLORS_APP.md) show the other variants. The pictures show the earlier nameplate. The name is now made of separate letters in the bezel's recess, so its background always has the bezel's colour.
+Fifteen colour combinations for the [case](README.md) made from Nobufil's matte PETG filaments, which were all in stock on 2026-12-26. Number 49 also uses a glowing one. It is the standard, shown in the README. [COLORS.md](COLORS.md) and [COLORS_APP.md](COLORS_APP.md) show the other variants. The pictures of 35-48 show the earlier nameplate. The name is now made of separate letters in the bezel's recess, so its background always has the bezel's colour.
 
 ## 35-42: Dark
 
@@ -36,6 +36,14 @@ The nameplate is black in all of them.
 | 47 | Brown | Beige | Brown | Beige |
 | 48 | Blue | Beige | Blue | Beige |
 
+## 49: Glow in the dark
+
+![Variant 49](images/colors/49-glow.jpg)
+
+| # | Shell | Bezel and back plate | Buttons and letters |
+| --- | --- | --- | --- |
+| 49 | Petrol | Black | Glowing green, off-white in daylight |
+
 ## Filaments
 
 | Colour | Filament | Closest standard colour |
@@ -47,5 +55,6 @@ The nameplate is black in all of them.
 | Blue | [PETG Matt Industrial Blue](https://www.nobufil.com/product-page/petg-filament-matt-industrial-blue) | RAL 5010, Pantone 2955 C |
 | Light grey | [PETG Matt Classic Grey](https://www.nobufil.com/product-page/petg-filament-matt-classic-grey) | Pantone 427 C |
 | Orange | [PETG Matt Industrial Orange](https://www.nobufil.com/product-page/petg-filament-matt-industrial-orange) | RAL 2009, Pantone 716 C |
+| Glowing green | [PETG Glow in the Dark Green](https://www.nobufil.com/product-page/glow-in-the-dark-green), not matte | None given |
 
 The pictures are renders based on these references, so the dark colours look lighter than the filament.
