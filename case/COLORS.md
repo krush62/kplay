@@ -1,6 +1,6 @@
 # Colour variants
 
-Thirty colour combinations for the [case](README.md), each from the front and the back. The parts are the same for all of them. [COLORS_MATTE.md](COLORS_MATTE.md) shows 15 more made from matte filaments, including the standard one, number 49. [COLORS_APP.md](COLORS_APP.md) shows four in the colours of the app. The pictures show the earlier nameplate. The current one is thinner, so its recess is visible, and has another font.
+Thirty colour combinations for the [case](README.md), each from the front and the back. The parts are the same for all of them. [COLORS_MATTE.md](COLORS_MATTE.md) shows 16 more made mostly from matte filaments, including the standard one, number 49. [COLORS_APP.md](COLORS_APP.md) shows four in the colours of the app. The pictures show the earlier nameplate. The current one is thinner, so its recess is visible, and has another font.
 
 The pictures are renders, so real filament will look somewhat different. Dark colours in particular look lighter here.
 

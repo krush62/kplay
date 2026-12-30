@@ -1,6 +1,6 @@
 # Colour variants in matte PETG
 
-Fifteen colour combinations for the [case](README.md) made from Nobufil's matte PETG filaments, which were all in stock on 2026-12-26. Number 49 also uses a glowing one. It is the standard, shown in the README. [COLORS.md](COLORS.md) and [COLORS_APP.md](COLORS_APP.md) show the other variants. The pictures of 35-48 show the earlier nameplate. The current one is thinner, so its recess is visible, and has another font.
+Sixteen colour combinations for the [case](README.md) made from Nobufil's matte PETG filaments, which were all in stock on 2026-12-26. Number 49 also uses a glowing one. It is the standard, shown in the README. Number 50 adds a translucent one. [COLORS.md](COLORS.md) and [COLORS_APP.md](COLORS_APP.md) show the other variants. The pictures of 35-48 show the earlier nameplate. The current one is thinner, so its recess is visible, and has another font.
 
 ## 35-42: Dark
 
@@ -44,6 +44,16 @@ The nameplate is black in all of them.
 | --- | --- | --- | --- |
 | 49 | Petrol | Black | Glowing green, off-white in daylight |
 
+## 50: Translucent body
+
+![Variant 50](images/colors/50-amethyst.jpg)
+
+| # | Shell | Bezel and back plate | Buttons and letters |
+| --- | --- | --- | --- |
+| 50 | Translucent amethyst | Black | Glowing green, off-white in daylight |
+
+The translucency is a guess from the manufacturer's photos. Layer lines and infill probably make a real print cloudier, and the electronics have simplified colours.
+
 ## Filaments
 
 | Colour | Filament | Closest standard colour |
@@ -56,5 +66,6 @@ The nameplate is black in all of them.
 | Light grey | [PETG Matt Classic Grey](https://www.nobufil.com/product-page/petg-filament-matt-classic-grey) | Pantone 427 C |
 | Orange | [PETG Matt Industrial Orange](https://www.nobufil.com/product-page/petg-filament-matt-industrial-orange) | RAL 2009, Pantone 716 C |
 | Glowing green | [PETG Glow in the Dark Green](https://www.nobufil.com/product-page/glow-in-the-dark-green), not matte | None given |
+| Translucent amethyst | [PETG Candy Amethyst](https://www.nobufil.com/product-page/petg-filament-candy-amethyst), not matte | None given |
 
 The pictures are renders based on these references, so the dark colours look lighter than the filament.

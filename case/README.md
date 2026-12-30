@@ -61,7 +61,7 @@ The brackets are not visible, so they can have any colour. All parts together ne
 
 Glow filaments contain hard particles that wear out brass nozzles and can clog a 0.2 mm nozzle. Print it with a hardened steel nozzle of 0.4 mm or more.
 
-This is variant 49 in [COLORS_MATTE.md](COLORS_MATTE.md), which has 14 more combinations of the shop's filaments. [COLORS.md](COLORS.md) shows 30 others, and [COLORS_APP.md](COLORS_APP.md) four in the colours of the app.
+This is variant 49 in [COLORS_MATTE.md](COLORS_MATTE.md), which has 15 more combinations of the shop's filaments. [COLORS.md](COLORS.md) shows 30 others, and [COLORS_APP.md](COLORS_APP.md) four in the colours of the app.
 
 PETG is a better choice than PLA, because the case encloses a passively cooled Pi. Use 0.2 mm layers and 3 walls.
 
