@@ -1,6 +1,6 @@
 # Colour variants in matte PETG
 
-Fourteen colour combinations for the [case](README.md) made from Nobufil's matte PETG filaments, all in stock on 2026-12-26. Number 36 is the standard, shown in the README. [COLORS.md](COLORS.md) and [COLORS_APP.md](COLORS_APP.md) show the other variants.
+Fourteen colour combinations for the [case](README.md) made from Nobufil's matte PETG filaments, all in stock on 2026-12-26. Number 36 is the standard, shown in the README. [COLORS.md](COLORS.md) and [COLORS_APP.md](COLORS_APP.md) show the other variants. The pictures show the earlier nameplate. The name is now made of separate letters in the bezel's recess, so its background always has the bezel's colour.
 
 ## 35-42: Dark
 

@@ -44,16 +44,17 @@ STANDOFF_H = LCD_H - 12.7
 LCD_HOLES = [(sx * 56.5, v) for sx in (-1, 1) for v in (32.11, -35.89)]
 BOSS_U = 52.5            # screws that hold the brackets, above and below the display
 BOSSES = [(sx * BOSS_U, v) for sx in (-1, 1) for v in (39.6, -46.6)]
-BRAND = (24.0, -47.8, -39.4, 0.8)  # recess for a name: half width, v from, v to, depth
-SLOTS = True             # air slots on both sides of the nameplate
+BRAND = (24.0, -47.8, -39.4, 0.8)  # recess for the name: half width, v from, v to, depth
+SLOTS = True             # air slots on both sides of the name
 SLOTS_U = (28.0, 48.0)
 SLOTS_V = (-47.0, -43.6, -40.2)
 SLOT_HEIGHT = 1.6
-NAME = "kplay"
-NAME_HEIGHT = 6.4       # from the bottom of the p to the top of the k
-NAME_GAP = 1.3          # extra space between the letters
-NAME_BOLD = 0.06        # widens the strokes, so a 0.4 mm nozzle prints them
-FONT = os.path.join(os.path.dirname(HERE), "assets", "google_fonts", "Homenaje-Regular.ttf")
+NAME = "kplay"           # separate letters, glued into the recess
+NAME_HEIGHT = 7.0       # from the bottom of the y to the top of the k
+NAME_DEPTH = 1.2        # thickness of the letters: they stand out of the recess by 0.4
+NAME_GAP = 0.28         # space between the letters, as in the font
+NAME_BOLD = -0.03       # moves the outlines in, so a 0.2 mm nozzle keeps the slit in the a open (0.4 mm: -0.1)
+FONT = "Hello Angel.otf"  # by Darrell Flood, free for personal use: install it, it is not in the repo
 KEYS_U = (25.5, 35.5, 45.5)
 KEY_H = LCD_H - 10.6
 
@@ -188,7 +189,7 @@ def make_bezel():
         cut.append(cyl(M25_TAP / 2, (u, v, STANDOFF_H), (0, 0, 1), 11.0))
     for u in KEYS_U:
         cut.append(cyl(2.85, (u, 38, KEY_H), (0, 1, 0), 15))
-    # Recess for a brand name.
+    # Recess for the name.
     w, v0, v1, deep = BRAND
     cut.append(prism(rrect(w, v0, v1, 2.0, 0.1), -deep - 0.1))
     if SLOTS:
@@ -266,32 +267,90 @@ def key_places():
     return out
 
 
-def make_nameplate():
-    """Plate that fills the recess, with raised letters, in the bezel's frame."""
-    w, v0, v1, deep = BRAND
-    base = prism(rrect(w - 0.2, v0 + 0.2, v1 - 0.2, 1.8, -deep), deep)
-    letters = [Part.makeFace(wires, "Part::FaceMakerBullseye") for wires in Part.makeWireString(NAME, FONT.replace("\\", "/"), 10, 0)]
+def font_path():
+    """The font among the user's and the system's installed fonts."""
+    folders = [os.path.join(os.environ.get(k, ""), *f) for k, f in (("LOCALAPPDATA", ("Microsoft", "Windows", "Fonts")), ("WINDIR", ("Fonts",)))]
+    folders += [os.path.expanduser("~/.local/share/fonts"), os.path.expanduser("~/.fonts"), HERE]
+    for folder in folders:
+        path = os.path.join(folder, FONT)
+        if os.path.exists(path):
+            return path.replace("\\", "/")
+    raise FileNotFoundError("Font not installed: " + FONT)
+
+
+def polygon(edges, near=0.02):
+    """Closed polygon along connected edges, without the tiny steps that make a solid invalid."""
+    pts = []
+    for e in edges:
+        line = e.discretize(2 if "Line" in e.Curve.TypeId else 16)
+        for q in line[::-1] if e.Orientation == "Reversed" else line:
+            if not pts or q.distanceToPoint(pts[-1]) > near:
+                pts.append(q)
+    while pts[-1].distanceToPoint(pts[0]) <= near:
+        pts.pop()
+    return Part.Face(Part.makePolygon(pts + pts[:1]))
+
+
+def letter_outlines():
+    """The wires of each letter with the font's own curves, outline first, centred on (0, 0)."""
+    letters = [Part.makeFace(wires, "Part::FaceMakerBullseye") for wires in Part.makeWireString(NAME, font_path(), 10, 0)]
     boxes = [f.BoundBox for f in letters]
     low, high = min(b.YMin for b in boxes), max(b.YMax for b in boxes)
     scale = NAME_HEIGHT / (high - low)
-    placed, x = [], 0.0
+    x = -(sum(b.XLength for b in boxes) * scale + NAME_GAP * (len(boxes) - 1)) / 2
+    out = []
     for f, b in zip(letters, boxes):
         m = FreeCAD.Matrix()
         m.scale(scale, scale, 1)
         f = f.copy()
         f.translate(V(-b.XMin, -(low + high) / 2, 0))
         f = f.transformGeometry(m)
-        # One wire at a time: offsetting the whole face would fill the holes in p and a.
-        outline_wire, *hole_wires = sorted(f.Wires, key=lambda w: -w.BoundBox.DiagonalLength)
-        solid = Part.Face(outline_wire).makeOffset2D(NAME_BOLD)
-        holes = [Part.Face(w).makeOffset2D(-NAME_BOLD) for w in hole_wires]
-        f = solid.cut(holes) if holes else solid
-        f.translate(V(x, (v0 + v1) / 2, -0.2))
-        placed.append(f.extrude(V(0, 0, 0.8)))
+        f.translate(V(x, 0, 0))
+        out.append(sorted(f.Wires, key=lambda w: -w.BoundBox.DiagonalLength))
         x += b.XLength * scale + NAME_GAP
-    for q in placed:
-        q.translate(V(-(x - NAME_GAP) / 2, 0, 0))
-    return fuse([base] + placed)
+    return out
+
+
+def make_letters():
+    """The letters of the name on the floor of the recess, in the bezel's frame."""
+    w, v0, v1, deep = BRAND
+    placed = []
+    for wires in letter_outlines():
+        # One wire at a time: offsetting the whole face would treat the hole in the p like an outline.
+        faces = [polygon(polygon(q.OrderedEdges).makeOffset2D(-NAME_BOLD if i else NAME_BOLD).Wires[0].OrderedEdges) for i, q in enumerate(wires)]
+        f = faces[0].cut(faces[1:]) if len(faces) > 1 else faces[0]
+        f.translate(V(0, (v0 + v1) / 2, -deep))
+        placed.append(f.extrude(V(0, 0, NAME_DEPTH)))
+    return Part.makeCompound(placed)
+
+
+def write_svg(path):
+    """The name as a vector drawing in mm, without the inset that the printed letters have."""
+    letters = letter_outlines()
+    boxes = [wires[0].BoundBox for wires in letters]
+    x0, y1 = min(b.XMin for b in boxes), max(b.YMax for b in boxes)
+    width, height = max(b.XMax for b in boxes) - x0, y1 - min(b.YMin for b in boxes)
+
+    def point(q):
+        return "%.4f %.4f" % (q.x - x0, y1 - q.y)
+    lines = []
+    for wires in letters:
+        d = []
+        for wire in wires:
+            start = True
+            for e in wire.OrderedEdges:
+                curves = [c.getPoles() for c in e.Curve.toBSpline(e.FirstParameter, e.LastParameter).toBezier()]
+                if e.Orientation == "Reversed":
+                    curves = [c[::-1] for c in curves[::-1]]
+                if start:
+                    d.append("M" + point(curves[0][0]))
+                    start = False
+                d += ["LQC"[len(c) - 2] + " ".join(point(q) for q in c[1:]) for c in curves]
+            d.append("Z")
+        lines.append('  <path d="%s"/>' % "".join(d))
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write('<svg xmlns="http://www.w3.org/2000/svg" width="%.4fmm" height="%.4fmm" viewBox="0 0 %.4f %.4f" fill-rule="evenodd">\n'
+                '  <title>%s</title>\n%s\n</svg>\n' % (width, height, width, height, NAME, "\n".join(lines)))
 
 
 # ------------------------------------------------------------------- shell ----
@@ -507,7 +566,7 @@ def export(shape, name, print_matrix=None):
 def main():
     os.makedirs(OUT, exist_ok=True)
     parts = {"bezel": make_bezel(), "shell": make_shell(), "plate": make_plate(POWER_BUTTONS[1]),
-             "nameplate": to_world(make_nameplate())}
+             "letters": to_world(make_letters())}
     # Print orientation: bezel and shell stand on the face towards the viewer.
     face_down = FreeCAD.Placement(V(0, 0, 0), FreeCAD.Rotation(V(1, 0, 0), 90.0 + TILT))
     export(parts["bezel"], "bezel", face_down)
@@ -515,7 +574,8 @@ def main():
     upright = FreeCAD.Placement(V(0, 0, 0), FreeCAD.Rotation(V(1, 0, 0), -90))
     for d in POWER_BUTTONS:
         export(make_plate(d), "back_plate_%dmm" % d, upright)
-    export(make_nameplate(), "nameplate")
+    export(make_letters(), "letters")
+    write_svg(os.path.join(OUT, "letters.svg"))
     export(make_bracket(True), "bracket_top_x2")
     export(make_bracket(False), "bracket_bottom_x2")
     export(make_key(), "button_x3", FreeCAD.Placement(V(0, 0, 0), FreeCAD.Rotation(V(1, 0, 0), 180)))
