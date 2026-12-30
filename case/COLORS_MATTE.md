@@ -1,6 +1,6 @@
 # Colour variants in matte PETG
 
-Fifteen colour combinations for the [case](README.md) made from Nobufil's matte PETG filaments, which were all in stock on 2026-12-26. Number 49 also uses a glowing one. It is the standard, shown in the README. [COLORS.md](COLORS.md) and [COLORS_APP.md](COLORS_APP.md) show the other variants. The pictures of 35-48 show the earlier nameplate. The name is now made of separate letters in the bezel's recess, so its background always has the bezel's colour.
+Fifteen colour combinations for the [case](README.md) made from Nobufil's matte PETG filaments, which were all in stock on 2026-12-26. Number 49 also uses a glowing one. It is the standard, shown in the README. [COLORS.md](COLORS.md) and [COLORS_APP.md](COLORS_APP.md) show the other variants. The pictures of 35-48 show the earlier nameplate. The current one is thinner, so its recess is visible, and has another font.
 
 ## 35-42: Dark
 

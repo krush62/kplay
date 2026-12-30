@@ -44,14 +44,16 @@ STANDOFF_H = LCD_H - 12.7
 LCD_HOLES = [(sx * 56.5, v) for sx in (-1, 1) for v in (32.11, -35.89)]
 BOSS_U = 52.5            # screws that hold the brackets, above and below the display
 BOSSES = [(sx * BOSS_U, v) for sx in (-1, 1) for v in (39.6, -46.6)]
-BRAND = (24.0, -47.8, -39.4, 0.8)  # recess for the name: half width, v from, v to, depth
+BRAND = (24.0, -47.8, -39.4, 1.2)  # recess for the nameplate: half width, v from, v to, depth
 SLOTS = True             # air slots on both sides of the name
 SLOTS_U = (28.0, 48.0)
 SLOTS_V = (-47.0, -43.6, -40.2)
 SLOT_HEIGHT = 1.6
-NAME = "kplay"           # separate letters, glued into the recess
+PLATE_THICK = 0.4        # the nameplate is thin, so the recess stays visible
+PLATE_GAP = 0.2          # between the nameplate and the edge of the recess
+NAME = "kplay"           # raised letters on the nameplate
 NAME_HEIGHT = 7.0       # from the bottom of the y to the top of the k
-NAME_DEPTH = 1.2        # thickness of the letters: they stand out of the recess by 0.4
+NAME_DEPTH = 1.2        # height of the letters above the plate: they stand out of the recess by 0.4
 NAME_GAP = 0.28         # space between the letters as in the font, NAME_BOLD adds 0.2
 NAME_BOLD = -0.1        # moves the outlines in, so a 0.4 mm nozzle keeps the slit in the a open
 FONT = "Hello Angel.otf"  # by Darrell Flood, free for personal use: install it, it is not in the repo
@@ -189,7 +191,7 @@ def make_bezel():
         cut.append(cyl(M25_TAP / 2, (u, v, STANDOFF_H), (0, 0, 1), 11.0))
     for u in KEYS_U:
         cut.append(cyl(2.85, (u, 38, KEY_H), (0, 1, 0), 15))
-    # Recess for the name.
+    # Recess for the nameplate.
     w, v0, v1, deep = BRAND
     cut.append(prism(rrect(w, v0, v1, 2.0, 0.1), -deep - 0.1))
     if SLOTS:
@@ -312,16 +314,24 @@ def letter_outlines():
 
 
 def make_letters():
-    """The letters of the name on the floor of the recess, in the bezel's frame."""
+    """The letters of the name, standing on the nameplate, in the bezel's frame."""
     w, v0, v1, deep = BRAND
     placed = []
     for wires in letter_outlines():
         # One wire at a time: offsetting the whole face would treat the hole in the p like an outline.
         faces = [polygon(polygon(q.OrderedEdges).makeOffset2D(-NAME_BOLD if i else NAME_BOLD).Wires[0].OrderedEdges) for i, q in enumerate(wires)]
         f = faces[0].cut(faces[1:]) if len(faces) > 1 else faces[0]
-        f.translate(V(0, (v0 + v1) / 2, -deep))
+        f.translate(V(0, (v0 + v1) / 2, -deep + PLATE_THICK))
         placed.append(f.extrude(V(0, 0, NAME_DEPTH)))
     return Part.makeCompound(placed)
+
+
+def make_nameplate():
+    """Thin plate for the recess with the raised letters. It covers the recess's floor, which prints over air."""
+    w, v0, v1, deep = BRAND
+    g = PLATE_GAP
+    plate = prism(rrect(w - g, v0 + g, v1 - g, 2.0 - g, -deep), PLATE_THICK)
+    return fuse([plate] + make_letters().Solids)
 
 
 def write_svg(path):
@@ -566,7 +576,7 @@ def export(shape, name, print_matrix=None):
 def main():
     os.makedirs(OUT, exist_ok=True)
     parts = {"bezel": make_bezel(), "shell": make_shell(), "plate": make_plate(POWER_BUTTONS[1]),
-             "letters": to_world(make_letters())}
+             "nameplate": to_world(make_nameplate())}
     # Print orientation: bezel and shell stand on the face towards the viewer.
     face_down = FreeCAD.Placement(V(0, 0, 0), FreeCAD.Rotation(V(1, 0, 0), 90.0 + TILT))
     export(parts["bezel"], "bezel", face_down)
@@ -574,7 +584,7 @@ def main():
     upright = FreeCAD.Placement(V(0, 0, 0), FreeCAD.Rotation(V(1, 0, 0), -90))
     for d in POWER_BUTTONS:
         export(make_plate(d), "back_plate_%dmm" % d, upright)
-    export(make_letters(), "letters")
+    export(make_nameplate(), "nameplate")
     write_svg(os.path.join(OUT, "letters.svg"))
     export(make_bracket(True), "bracket_top_x2")
     export(make_bracket(False), "bracket_bottom_x2")
